@@ -92,7 +92,9 @@ static OrbisPadColor effect_color(uint32_t tick){
  if(cfg.mode==MODE_OFF){c.r=c.g=c.b=0;}
  else if(cfg.mode==MODE_RAINBOW||cfg.mode==MODE_STROBE||cfg.mode==MODE_FADE){
   float h=fmodf(t*(cfg.mode==MODE_STROBE?500.0f:cfg.mode==MODE_FADE?55.0f:25.0f)*cfg.speed,360.0f);
-  hsv(h,1.0f,1.0f,&c.r,&c.g,&c.b);
+  int rr=0,gg=0,bb=0;
+  hsv(h,1.0f,1.0f,&rr,&gg,&bb);
+  c.r=(uint8_t)rr;c.g=(uint8_t)gg;c.b=(uint8_t)bb;
   if(cfg.mode==MODE_STROBE && ((tick/5)&1)){c.r=c.g=c.b=0;}
  }else if(cfg.mode==MODE_BREATHING){float k=(sinf(t*cfg.speed*2.0f)+1.0f)*0.5f;c.r*=k;c.g*=k;c.b*=k;}
  else if(cfg.mode==MODE_POLICE){if((tick/8)&1){c.r=255;c.g=0;c.b=0;}else{c.r=0;c.g=30;c.b=255;}}
