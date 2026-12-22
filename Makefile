@@ -1,4 +1,4 @@
-TITLE := Lightbar Studio
+TITLE := Lightbar AI Studio
 VERSION := 01.00
 TITLE_ID := BREW00001
 CONTENT_ID := IV0000-BREW00001_00-LIGHTBARCUSTOM00
@@ -37,7 +37,7 @@ sce_module/libSceFios2.prx: | $(INTDIR)
 	cp $$(find $(TOOLCHAIN) -name "libSceFios2.prx" | head -n 1) $@
 
 sce_sys/icon0.png: | $(INTDIR)
-	python3 -c "import zlib,struct; w,h=512,512; rows=[]; [rows.append(b'\x00'+b''.join((bytes([min(255,int(x/2)),min(255,int((512-x)/2)),255]) if 225<=y<=285 and 76<=x<=436 else (bytes([38,42,58]) if 215<=y<=295 and 66<=x<=446 else bytes([16,18,26]))) for x in range(w))) for y in range(h)]; raw=b''.join(rows); chk=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff); open('$@','wb').write(b'\x89PNG\r\n\x1a\n'+chk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+chk(b'IDAT',zlib.compress(raw))+chk(b'IEND',b''))"
+	python3 -c "import zlib,struct,math; w,h=512,512; rows=[]; [rows.append(b'\x00'+b''.join((bytes([0,240,255]) if 145<=math.hypot(x-256,y-256)<=158 else (bytes([138,43,226]) if 115<=math.hypot(x-256,y-256)<=125 else (bytes([min(255,int(x*0.5)),220,255]) if 242<=y<=270 and 155<=x<=357 else bytes([10,12,22])))) for x in range(w))) for y in range(h)]; raw=b''.join(rows); chk=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff); open('$@','wb').write(b'\x89PNG\r\n\x1a\n'+chk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+chk(b'IDAT',zlib.compress(raw))+chk(b'IEND',b''))"
 
 sce_sys/param.sfo: | $(INTDIR)
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_new $@
@@ -61,4 +61,4 @@ Lightbar_Customizer.pkg: pkg.gp4
 	mv -f $(CONTENT_ID).pkg $@
 
 clean:
-	rm -rf build eboot.bin pkg.gp4 sce_sys/param.sfo sce_sys/about sce_module *.pkg
+	rm -rf build eboot.bin pkg.gp4 sce_sys/param.sfo sce_sys/icon0.png sce_sys/about sce_module *.pkg
