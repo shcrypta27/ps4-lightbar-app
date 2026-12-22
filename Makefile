@@ -1,19 +1,19 @@
 TITLE := Lightbar Customizer
 VERSION := 1.00
 TITLE_ID := LBCU00001
-CONTENT_ID := IV0000-LBCU00001_00-LIGHTBARCUSTOM000
+CONTENT_ID := IV0000-LBCU00001_00-LIGHTBARCUSTOM00
 TOOLCHAIN := $(OO_PS4_TOOLCHAIN)
 PROJDIR := source
 INTDIR := build
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Linux)
 CDIR := linux
-CC := clang
-LD := ld.lld
+CC ?= clang
+LD ?= ld.lld
 else
 CDIR := macos
-CC := clang
-LD := ld.lld
+CC ?= clang
+LD ?= ld.lld
 endif
 LIBS := -lc -lkernel -lSceUserService -lSceVideoOut -lScePad -lSDL2
 CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
