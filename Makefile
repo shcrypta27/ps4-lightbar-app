@@ -42,5 +42,6 @@ pkg.gp4: eboot.bin sce_sys/param.sfo sce_sys/icon0.png
 	$(TOOLCHAIN)/bin/$(CDIR)/create-gp4 -out $@ --content-id=$(CONTENT_ID) --files "$^"
 Lightbar_Customizer.pkg: pkg.gp4
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core pkg_build $< .
+	mv -f $(CONTENT_ID).pkg $@
 clean:
-	rm -rf build eboot.bin pkg.gp4 Lightbar_Customizer.pkg
+	rm -rf build eboot.bin pkg.gp4 *.pkg
