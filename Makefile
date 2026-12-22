@@ -15,7 +15,7 @@ CDIR := macos
 CC ?= clang
 LD ?= ld.lld
 endif
-LIBS := -lc -lm -lkernel -lSceUserService -lSceVideoOut -lScePad -lSDL2
+LIBS := -lc -lm -lkernel -lSceUserService -lSceVideoOut -lScePad -lSceAudioOut -lSDL2
 CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/SDL2
 LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 .PHONY: all clean
