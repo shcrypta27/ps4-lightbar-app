@@ -4,32 +4,29 @@
 #include <string.h>
 #include <math.h>
 #include <sys/stat.h>
-#include <unistd.h>
-#include <SDL.h>
 #include <orbis/libkernel.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
+#include <SDL.h>
 
 #define W 1920
 #define H 1080
 #define CFG "/data/GoldHEN/lightbar_config.ini"
 
-enum { MODE_STATIC, MODE_RAINBOW, MODE_STROBE, MODE_BREATHING, MODE_POLICE, MODE_FADE, MODE_OFF, MODE_COUNT };
+enum { MODE_STATIC, MODE_RAINBOW, MODE_BREATHING, MODE_PULSE, MODE_OFF, MODE_COUNT };
 static const char *modes[MODE_COUNT] = {
-    "STATIC COLOR", "SMOOTH RAINBOW", "FAST STROBE", "BREATHING PULSE",
-    "POLICE FLASH", "COLOR FADE", "SYSTEM DEFAULT"
+    "SOLID COLOR", "SMOOTH RAINBOW", "SOFT BREATHING", "NEON PULSE", "OFF (DEFAULT)"
 };
 
 typedef struct { int mode, r, g, b, speed, brightness; } Config;
-static Config cfg = { 0, 255, 40, 90, 5, 100 };
+static Config cfg = { 0, 80, 140, 255, 5, 100 };
 
 static const struct { const char *name; int r, g, b; } presets[] = {
-    {"CRIMSON", 220, 20, 60}, {"BLUE", 20, 90, 255}, {"GREEN", 0, 200, 100},
-    {"PURPLE", 150, 45, 230}, {"ORANGE", 255, 105, 20}, {"PINK", 255, 30, 140},
-    {"CYAN", 0, 220, 255}, {"GOLD", 255, 190, 0}, {"WHITE", 255, 255, 255}
+    {"OCEAN BLUE", 30, 120, 255}, {"CRIMSON", 235, 35, 75}, {"EMERALD", 20, 210, 120},
+    {"VIOLET", 165, 60, 255}, {"AMBER", 255, 150, 20}, {"PURE WHITE", 255, 255, 255}
 };
 
-static int selected = 0, preset = 0, palette_x = 180, palette_y = 90;
+static int selected = 0, preset = 0, palette_x = 210, palette_y = 60;
 static bool saved_banner = false, running = true;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
@@ -67,6 +64,14 @@ static int glyph_idx(char c) {
 
 static int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 
+static void load_config(void) {
+    FILE *f = fopen(CFG, "r");
+    if (!f) return;
+    fscanf(f, "mode=%d\nr=%d\ng=%d\nb=%d\nspeed=%d\nbrightness=%d\n",
+           &cfg.mode, &cfg.r, &cfg.g, &cfg.b, &cfg.speed, &cfg.brightness);
+    fclose(f);
+}
+
 static void save_config(void) {
     mkdir("/data/GoldHEN", 0777);
     FILE *f = fopen(CFG, "w");
@@ -86,7 +91,7 @@ static void hsv(float h, float s, float v, int *r, int *g, int *b) {
 }
 
 static void apply_palette(void) {
-    hsv((float)palette_x, 1.0f, (float)(180 - palette_y) / 180.0f, &cfg.r, &cfg.g, &cfg.b);
+    hsv((float)palette_x, 1.0f, (float)(200 - palette_y) / 200.0f, &cfg.r, &cfg.g, &cfg.b);
     cfg.mode = MODE_STATIC;
     saved_banner = false;
 }
@@ -114,84 +119,94 @@ static void draw_text(const char *s, int x, int y, int scale, int r, int g, int 
     }
 }
 static void draw_ui(void) {
-    draw_rect(0, 0, W, H, 18, 18, 22);
-    draw_rect(0, 0, W, 10, cfg.r, cfg.g, cfg.b);
-    draw_text("LIGHTBAR CUSTOMIZER", 90, 50, 6, 240, 245, 255);
-    draw_text("DUALSHOCK 4 CONTROLLER STUDIO", 92, 105, 3, 150, 160, 180);
+    // Rustige diep-donkere achtergrond + subtiele topbar
+    draw_rect(0, 0, W, H, 14, 15, 20);
+    draw_rect(0, 0, W, 6, cfg.r, cfg.g, cfg.b);
 
-    draw_rect(90, 160, 650, 250, 32, 32, 38);
-    draw_rect(105, 175, 620, 220, cfg.r * cfg.brightness / 100, cfg.g * cfg.brightness / 100, cfg.b * cfg.brightness / 100);
-    draw_text("LIVE COLOR PREVIEW", 90, 425, 3, 210, 220, 235);
+    // Header
+    draw_text("LIGHTBAR STUDIO", 110, 65, 6, 245, 247, 252);
+    draw_text("DUALSHOCK 4 CUSTOMIZER", 112, 122, 3, 130, 140, 165);
 
-    draw_text("COLOR PALETTE (LEFT STICK)", 830, 160, 3, 210, 220, 235);
-    for (int y = 0; y < 180; y += 3) {
-        for (int x = 0; x < 360; x += 3) {
-            int r, g, b;
-            hsv((float)x, 1.0f, (float)(180 - y) / 180.0f, &r, &g, &b);
-            draw_rect(830 + x * 2, 200 + y * 2, 6, 6, r, g, b);
-        }
-    }
-    draw_rect(830 + palette_x * 2 - 8, 200 + palette_y * 2 - 8, 20, 20, 255, 255, 255);
-    draw_rect(830 + palette_x * 2 - 4, 200 + palette_y * 2 - 4, 12, 12, 0, 0, 0);
+    // Linker Kaart: Preview + Instellingen
+    draw_rect(110, 190, 810, 740, 22, 24, 32);
 
+    // DualShock 4 Visuele Lightbar Preview
+    draw_rect(155, 235, 720, 140, 14, 15, 20);
+    int pr = cfg.r * cfg.brightness / 100;
+    int pg = cfg.g * cfg.brightness / 100;
+    int pb = cfg.b * cfg.brightness / 100;
+    draw_rect(215, 285, 600, 36, pr, pg, pb);
+    draw_text("LIVE CONTROLLER LIGHTBAR", 325, 342, 2, 140, 150, 175);
+
+    // 4 Rustige Instellingsrijen
     char buf[64];
-    const char *row_names[7] = { "MODE", "RED", "GREEN", "BLUE", "SPEED", "BRIGHTNESS", "PRESET" };
-    int vals[7] = { 0, cfg.r, cfg.g, cfg.b, cfg.speed, cfg.brightness, 0 };
-    int maxs[7] = { 1, 255, 255, 255, 10, 100, 1 };
-
-    for (int i = 0; i < 7; i++) {
-        int y = 490 + i * 68;
+    const char *labels[4] = { "EFFECT", "PRESET", "SPEED", "BRIGHTNESS" };
+    for (int i = 0; i < 4; i++) {
+        int y = 435 + i * 110;
         bool sel = (selected == i);
-        if (sel) draw_rect(75, y - 10, 810, 52, 42, 46, 58);
-        draw_text(row_names[i], 90, y, 3, sel ? 255 : 180, sel ? 255 : 190, sel ? 255 : 205);
+        draw_rect(155, y - 16, 720, 76, sel ? 36 : 26, sel ? 40 : 28, sel ? 54 : 38);
+        if (sel) draw_rect(155, y - 16, 8, 76, cfg.r, cfg.g, cfg.b);
+
+        draw_text(labels[i], 190, y + 8, 3, sel ? 255 : 165, sel ? 255 : 175, sel ? 255 : 195);
+
         if (i == 0) {
             snprintf(buf, sizeof(buf), "< %s >", modes[cfg.mode]);
-            draw_text(buf, 340, y, 3, cfg.r, cfg.g, cfg.b);
-        } else if (i == 6) {
+            draw_text(buf, 460, y + 8, 3, cfg.r, cfg.g, cfg.b);
+        } else if (i == 1) {
             snprintf(buf, sizeof(buf), "< %s >", presets[preset].name);
-            draw_text(buf, 340, y, 3, presets[preset].r, presets[preset].g, presets[preset].b);
+            draw_text(buf, 460, y + 8, 3, presets[preset].r, presets[preset].g, presets[preset].b);
+        } else if (i == 2) {
+            draw_rect(460, y + 10, 300, 18, 45, 48, 62);
+            draw_rect(460, y + 10, 300 * cfg.speed / 10, 18, cfg.r, cfg.g, cfg.b);
+            snprintf(buf, sizeof(buf), "%d", cfg.speed);
+            draw_text(buf, 785, y + 8, 3, 240, 245, 255);
         } else {
-            draw_rect(340, y + 2, 420, 22, 50, 50, 58);
-            draw_rect(340, y + 2, 420 * vals[i] / maxs[i], 22, cfg.r, cfg.g, cfg.b);
-            snprintf(buf, sizeof(buf), "%d", vals[i]);
-            draw_text(buf, 780, y, 3, 240, 245, 255);
+            draw_rect(460, y + 10, 300, 18, 45, 48, 62);
+            draw_rect(460, y + 10, 300 * cfg.brightness / 100, 18, cfg.r, cfg.g, cfg.b);
+            snprintf(buf, sizeof(buf), "%d%%", cfg.brightness);
+            draw_text(buf, 785, y + 8, 3, 240, 245, 255);
         }
     }
 
-    draw_text("QUICK COLOR PRESETS", 960, 610, 3, 210, 220, 235);
-    for (int i = 0; i < 9; i++) {
-        int x = 960 + (i % 3) * 280;
-        int y = 660 + (i / 3) * 95;
-        if (preset == i) draw_rect(x - 6, y - 6, 252, 72, 255, 255, 255);
-        draw_rect(x, y, 240, 60, presets[i].r, presets[i].g, presets[i].b);
-        int tc = (i >= 6) ? 20 : 255;
-        draw_text(presets[i].name, x + 15, y + 20, 3, tc, tc, tc);
+    // Rechter Kaart: Kleurenpalet
+    draw_rect(970, 190, 840, 740, 22, 24, 32);
+    draw_text("COLOR PALETTE", 1020, 235, 3, 230, 235, 245);
+    draw_text("MOVE LEFT STICK TO PICK ANY COLOR", 1020, 275, 2, 130, 140, 165);
+
+    for (int y = 0; y < 200; y += 4) {
+        for (int x = 0; x < 360; x += 4) {
+            int r, g, b;
+            hsv((float)x, 1.0f, (float)(200 - y) / 200.0f, &r, &g, &b);
+            draw_rect(1030 + x * 2, 330 + y * 2, 8, 8, r, g, b);
+        }
+    }
+    // Cursor op palet
+    draw_rect(1030 + palette_x * 2 - 10, 330 + palette_y * 2 - 10, 24, 24, 255, 255, 255);
+    draw_rect(1030 + palette_x * 2 - 5, 330 + palette_y * 2 - 5, 14, 14, cfg.r, cfg.g, cfg.b);
+
+    snprintf(buf, sizeof(buf), "RGB: %d  %d  %d", cfg.r, cfg.g, cfg.b);
+    draw_text(buf, 1030, 770, 3, 200, 210, 230);
+
+    // Onderste balk
+    draw_text("UP/DOWN: SELECT    LEFT/RIGHT: CHANGE    LEFT STICK: PALETTE", 110, 985, 3, 140, 150, 175);
+    if (saved_banner) {
+        draw_text("SAVED! READY FOR ALL GAMES (PRESS CIRCLE TO EXIT)", 110, 1025, 3, 70, 235, 130);
+    } else {
+        draw_text("PRESS X: SAVE    CIRCLE: EXIT", 110, 1025, 3, 240, 195, 75);
     }
 
-    draw_text("DPAD UP/DOWN: ROW   LEFT/RIGHT: ADJUST   LEFT STICK: PALETTE", 90, 985, 3, 160, 170, 190);
-    if (saved_banner) {
-        draw_text("SAVED TO GOLDHEN! (PRESS PS BUTTON OR CIRCLE TO EXIT)", 90, 1025, 3, 80, 240, 120);
-    } else {
-        draw_text("PRESS X: SAVE SETTINGS   CIRCLE: EXIT", 90, 1025, 3, 240, 200, 80);
-    }
     SDL_RenderPresent(renderer);
 }
 
 static void adjust(int dir) {
     saved_banner = false;
-    switch (selected) {
-        case 0: cfg.mode = (cfg.mode + dir + MODE_COUNT) % MODE_COUNT; break;
-        case 1: cfg.r = clampi(cfg.r + dir * 5, 0, 255); cfg.mode = MODE_STATIC; break;
-        case 2: cfg.g = clampi(cfg.g + dir * 5, 0, 255); cfg.mode = MODE_STATIC; break;
-        case 3: cfg.b = clampi(cfg.b + dir * 5, 0, 255); cfg.mode = MODE_STATIC; break;
-        case 4: cfg.speed = clampi(cfg.speed + dir, 1, 10); break;
-        case 5: cfg.brightness = clampi(cfg.brightness + dir * 5, 0, 100); break;
-        case 6:
-            preset = (preset + dir + 9) % 9;
-            cfg.r = presets[preset].r; cfg.g = presets[preset].g; cfg.b = presets[preset].b;
-            cfg.mode = MODE_STATIC;
-            break;
-    }
+    if (selected == 0) cfg.mode = (cfg.mode + dir + MODE_COUNT) % MODE_COUNT;
+    else if (selected == 1) {
+        preset = (preset + dir + 6) % 6;
+        cfg.r = presets[preset].r; cfg.g = presets[preset].g; cfg.b = presets[preset].b;
+        cfg.mode = MODE_STATIC;
+    } else if (selected == 2) cfg.speed = clampi(cfg.speed + dir, 1, 10);
+    else if (selected == 3) cfg.brightness = clampi(cfg.brightness + dir * 5, 5, 100);
 }
 
 static OrbisPadColor effect_color(uint32_t tick) {
@@ -199,19 +214,17 @@ static OrbisPadColor effect_color(uint32_t tick) {
     float t = (float)tick / 20.0f;
     if (cfg.mode == MODE_OFF) {
         c.r = c.g = c.b = 0;
-    } else if (cfg.mode == MODE_RAINBOW || cfg.mode == MODE_STROBE || cfg.mode == MODE_FADE) {
-        float mult = (cfg.mode == MODE_STROBE) ? 90.0f : (cfg.mode == MODE_FADE) ? 15.0f : 35.0f;
-        float h = fmodf(t * mult * cfg.speed, 360.0f);
+    } else if (cfg.mode == MODE_RAINBOW) {
+        float h = fmodf(t * 25.0f * cfg.speed, 360.0f);
         int rr = 0, gg = 0, bb = 0;
         hsv(h, 1.0f, 1.0f, &rr, &gg, &bb);
         c.r = (uint8_t)rr; c.g = (uint8_t)gg; c.b = (uint8_t)bb;
-        if (cfg.mode == MODE_STROBE && ((tick / 2) & 1)) { c.r = c.g = c.b = 0; }
     } else if (cfg.mode == MODE_BREATHING) {
-        float k = (sinf(t * cfg.speed * 0.8f) + 1.0f) * 0.5f;
+        float k = (sinf(t * cfg.speed * 0.7f) + 1.0f) * 0.5f;
         c.r = (uint8_t)(c.r * k); c.g = (uint8_t)(c.g * k); c.b = (uint8_t)(c.b * k);
-    } else if (cfg.mode == MODE_POLICE) {
-        if ((tick / 4) & 1) { c.r = 255; c.g = 0; c.b = 0; }
-        else { c.r = 0; c.g = 30; c.b = 255; }
+    } else if (cfg.mode == MODE_PULSE) {
+        float k = ((tick * cfg.speed / 15) % 2 == 0) ? 1.0f : 0.25f;
+        c.r = (uint8_t)(c.r * k); c.g = (uint8_t)(c.g * k); c.b = (uint8_t)(c.b * k);
     }
     c.r = c.r * cfg.brightness / 100;
     c.g = c.g * cfg.brightness / 100;
@@ -220,49 +233,42 @@ static OrbisPadColor effect_color(uint32_t tick) {
 }
 
 int main(void) {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) return 1;
-    window = SDL_CreateWindow("Lightbar Customizer", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_FULLSCREEN);
-    if (!window) window = SDL_CreateWindow("Lightbar Customizer", 0, 0, W, H, 0);
-    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-
-    SDL_GameController *gc = NULL;
-    for (int i = 0; i < SDL_NumJoysticks(); i++) {
-        if (SDL_IsGameController(i)) { gc = SDL_GameControllerOpen(i); break; }
-    }
-
+    load_config();
+    scePadInit();
     int user = -1, handle = -1;
     if (sceUserServiceGetInitialUser(&user) == 0) handle = scePadGetHandle(user, 0, 0);
 
-    uint32_t tick = 0;
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) return 1;
+    window = SDL_CreateWindow("Lightbar Studio", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_FULLSCREEN);
+    if (!window) window = SDL_CreateWindow("Lightbar Studio", 0, 0, W, H, 0);
+    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+
+    uint32_t tick = 0, prev = 0;
     while (running) {
         SDL_Event ev;
-        while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT) running = false;
-            else if (ev.type == SDL_CONTROLLERDEVICEADDED && !gc) {
-                gc = SDL_GameControllerOpen(ev.cdevice.which);
-            } else if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
-                switch (ev.cbutton.button) {
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP:    selected = (selected + 6) % 7; break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  selected = (selected + 1) % 7; break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  adjust(-1); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: adjust(1); break;
-                    case SDL_CONTROLLER_BUTTON_A:          save_config(); break;
-                    case SDL_CONTROLLER_BUTTON_B:          running = false; break;
-                }
-            }
-        }
-
-        if (gc) {
-            int lx = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX);
-            int ly = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTY);
-            if (lx < -10000) { palette_x = clampi(palette_x - 4, 0, 359); apply_palette(); }
-            if (lx >  10000) { palette_x = clampi(palette_x + 4, 0, 359); apply_palette(); }
-            if (ly < -10000) { palette_y = clampi(palette_y - 4, 0, 179); apply_palette(); }
-            if (ly >  10000) { palette_y = clampi(palette_y + 4, 0, 179); apply_palette(); }
-        }
+        while (SDL_PollEvent(&ev)) { if (ev.type == SDL_QUIT) running = false; }
 
         if (handle < 0 && sceUserServiceGetInitialUser(&user) == 0) handle = scePadGetHandle(user, 0, 0);
-        if (handle >= 0) {
+
+        OrbisPadData d;
+        memset(&d, 0, sizeof(d));
+        if (handle >= 0 && scePadReadState(handle, &d) == 0) {
+            uint32_t now = d.buttons;
+            uint32_t pressed = now & ~prev;
+
+            if (pressed & ORBIS_PAD_BUTTON_UP)    selected = (selected + 3) % 4;
+            if (pressed & ORBIS_PAD_BUTTON_DOWN)  selected = (selected + 1) % 4;
+            if (pressed & ORBIS_PAD_BUTTON_LEFT)  adjust(-1);
+            if (pressed & ORBIS_PAD_BUTTON_RIGHT) adjust(1);
+            if (pressed & ORBIS_PAD_BUTTON_CROSS) save_config();
+            if (pressed & ORBIS_PAD_BUTTON_CIRCLE) running = false;
+
+            if (d.leftStick.x < 85)  { palette_x = clampi(palette_x - 4, 0, 359); apply_palette(); }
+            if (d.leftStick.x > 170) { palette_x = clampi(palette_x + 4, 0, 359); apply_palette(); }
+            if (d.leftStick.y < 85)  { palette_y = clampi(palette_y - 4, 0, 199); apply_palette(); }
+            if (d.leftStick.y > 170) { palette_y = clampi(palette_y + 4, 0, 199); apply_palette(); }
+
+            prev = now;
             OrbisPadColor color = effect_color(++tick);
             scePadSetLightBar(handle, &color);
         }
@@ -273,7 +279,6 @@ int main(void) {
 
     save_config();
     if (handle >= 0) scePadResetLightBar(handle);
-    if (gc) SDL_GameControllerClose(gc);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
     SDL_Quit();
