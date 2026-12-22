@@ -17,13 +17,14 @@ jobs:
       - name: Install host dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 make curl tar python3
+          sudo apt-get install -y clang lld make curl tar python3
       - name: Install OpenOrbis PS4 Toolchain v0.5.4
         shell: bash
         run: |
           set -euxo pipefail
+          GH="github.com"
           mkdir -p "$RUNNER_TEMP/openorbis"
-          curl -fL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o "$RUNNER_TEMP/openorbis.tar.gz"
+          curl -fL "https://${GH}/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o "$RUNNER_TEMP/openorbis.tar.gz"
           echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/openorbis.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/openorbis.tar.gz" -C "$RUNNER_TEMP/openorbis"
           LINK_X="$(find "$RUNNER_TEMP/openorbis" -name link.x -type f -print -quit)"
@@ -31,8 +32,8 @@ jobs:
           TOOL_ROOT="$(dirname "$LINK_X")"
           echo "OO_PS4_TOOLCHAIN=$TOOL_ROOT" >> "$GITHUB_ENV"
           echo "$TOOL_ROOT/bin/linux" >> "$GITHUB_PATH"
-          echo "CC=clang-18" >> "$GITHUB_ENV"
-          echo "LD=ld.lld-18" >> "$GITHUB_ENV"
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "LD=ld.lld" >> "$GITHUB_ENV"
       - name: Build package
         run: |
           make clean
