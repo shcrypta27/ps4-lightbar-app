@@ -15,9 +15,8 @@ CDIR := macos
 CC ?= clang
 LD ?= ld.lld
 endif
-ORBIS_INC := $(shell dirname $$(dirname $$(find $(TOOLCHAIN) -name Kernel.h | head -n 1)))
-LIBS := -lc -lkernel -lSceUserService -lSceVideoOut -lScePad -lSDL2
-CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/SDL2 -I$(ORBIS_INC)
+LIBS := -lc -lm -lkernel -lSceUserService -lSceVideoOut -lScePad -lSDL2
+CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/SDL2
 LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 .PHONY: all clean
 all: Lightbar_Customizer.pkg
