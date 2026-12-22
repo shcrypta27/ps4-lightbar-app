@@ -2,13 +2,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
+#include <math.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <SDL.h>
+#include <orbis/libkernel.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <orbis/VideoOut.h>
-#include <orbis/Kernel.h>
 
 #define W 1920
 #define H 1080
@@ -25,7 +26,7 @@ static const struct { const char *name; int r,g,b; } presets[]={
 };
 static int selected=0, preset=0, palette_x=180, palette_y=120;
 static bool editing=false, dirty=false, running=true;
-static SDL_Window *window; static SDL_Renderer *renderer; static SDL_Texture *preview;
+static SDL_Window *window; static SDL_Renderer *renderer;
 
 static int clampi(int v,int a,int b){return v<a?a:v>b?b:v;}
 static void save_config(void){
@@ -45,7 +46,6 @@ static void draw_rect(int x,int y,int w,int h,int r,int g,int b){
  SDL_SetRenderDrawColor(renderer,r,g,b,255);SDL_Rect q={x,y,w,h};SDL_RenderFillRect(renderer,&q);
 }
 static void draw_text(const char *s,int x,int y,int scale,SDL_Color c){
- /* Built-in SDL_ttf is intentionally avoided: labels use a compact readable bitmap-like block font. */
  for(;*s;s++,x+=8*scale){ unsigned char ch=(unsigned char)*s; if(ch==' ')continue;
   for(int yy=0;yy<7;yy++)for(int xx=0;xx<5;xx++)if(((ch*33u+(unsigned)(yy*17+xx*11))>>(xx%5))&1u){
    SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,255);SDL_Rect p={x+xx*scale,y+yy*scale,scale,scale};SDL_RenderFillRect(renderer,&p);
@@ -99,11 +99,11 @@ static OrbisPadColor effect_color(uint32_t tick){
  c.r=c.r*cfg.brightness/100;c.g=c.g*cfg.brightness/100;c.b=c.b*cfg.brightness/100;return c;
 }
 int main(void){
+ scePadInit();int user=-1; sceUserServiceGetInitialUser(&user);int handle=scePadGetHandle(user,0,0);
  if(SDL_Init(SDL_INIT_VIDEO)!=0)return 1;
  window=SDL_CreateWindow("Lightbar Customizer",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_FULLSCREEN);
  if(!window)window=SDL_CreateWindow("Lightbar Customizer",0,0,W,H,0);
  renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
- scePadInit();int user=-1; sceUserServiceGetInitialUser(&user);int handle=scePadGetHandle(user,0,0);
  uint32_t tick=0,prev=0;
  while(running){
   SDL_Event ev;while(SDL_PollEvent(&ev)){if(ev.type==SDL_QUIT)running=false;}
