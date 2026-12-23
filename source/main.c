@@ -1,8 +1,9 @@
-/* Lightbar Studio (shcrypta) - PS4 applicatie (Snelle Texture Editie) */
+/* Lightbar Studio (shcrypta) - PS4 applicatie (Vloeiende Effecten Editie) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <math.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <SDL.h>
@@ -100,7 +101,6 @@ static uint32_t g_color;
 static OrbisPthreadMutex g_mutex;
 static int g_running = 1;
 static int32_t g_pad = -1;
-
 static int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -152,43 +152,48 @@ static void hue_to_rgb(int hue, int *r, int *g, int *b) {
     }
 }
 
-static int smooth_wave(uint64_t t, uint64_t period) {
-    int x = (int)((t % period) * 2000 / period);
-    if (x > 1000) x = 2000 - x;
-    return (int)((int64_t)x * x * (3000 - 2 * x) / 1000000);
-}
-
 static uint32_t effect_color(const Config *c, uint64_t us) {
+    if (c->mode == MODE_OFF) {
+        return 0;
+    }
     int r = c->r, g = c->g, b = c->b;
-    int level = 1000;
-    uint64_t t = us / 1000 * (uint64_t)c->speed;
+    float sec = (float)(us / 1000ULL) / 1000.0f;
+    float spd = 0.4f + (float)c->speed * 0.35f;
+    float mult = 1.0f;
 
     if (c->mode == MODE_RAINBOW) {
-        hue_to_rgb((int)((t / 12) % 1536), &r, &g, &b);
+        int hue = (int)(fmodf(sec * spd * 300.0f, 1536.0f));
+        hue_to_rgb(hue, &r, &g, &b);
     } else if (c->mode == MODE_BREATHING) {
-        level = 80 + smooth_wave(t, 16000) * 920 / 1000;
+        float wave = (sinf(sec * spd * 2.2f) + 1.0f) * 0.5f;
+        mult = 0.08f + 0.92f * (wave * wave);
     } else if (c->mode == MODE_PULSE) {
-        int p = (int)(t % 6000);
-        level = 100;
-        if (p < 900) level += smooth_wave((uint64_t)p, 900) * 900 / 1000;
-        else if (p >= 1200 && p < 2100) level += smooth_wave((uint64_t)(p - 1200), 900) * 900 / 1000;
+        float cyc = fmodf(sec * spd * 0.85f, 1.0f);
+        if (cyc < 0.16f) {
+            mult = 0.10f + 0.90f * sinf((cyc / 0.16f) * 3.14159f);
+        } else if (cyc >= 0.24f && cyc < 0.40f) {
+            mult = 0.10f + 0.90f * sinf(((cyc - 0.24f) / 0.16f) * 3.14159f);
+        } else {
+            mult = 0.08f;
+        }
     }
 
-    int scale = c->brightness * level / 100;
-    r = r * scale / 1000;
-    g = g * scale / 1000;
-    b = b * scale / 1000;
+    float bright = ((float)c->brightness / 100.0f) * mult;
+    r = clampi((int)(r * bright), 0, 255);
+    g = clampi((int)(g * bright), 0, 255);
+    b = clampi((int)(b * bright), 0, 255);
 
-    int peak = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    if (peak < 13) {
-        if (peak == 0) b = 13;
-        else { r = r * 13 / peak; g = g * 13 / peak; b = b * 13 / peak; }
+    if (r + g + b < 15) {
+        if (c->r >= c->g && c->r >= c->b) r = 12;
+        else if (c->g >= c->r && c->g >= c->b) g = 12;
+        else b = 12;
     }
     return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16);
 }
 
 static void *led_thread(void *arg) {
     (void)arg;
+    int was_off = 0;
     while (__atomic_load_n(&g_running, __ATOMIC_ACQUIRE)) {
         scePthreadMutexLock(&g_mutex);
         Config c = g_cfg;
@@ -200,9 +205,17 @@ static void *led_thread(void *arg) {
         g_color = v;
         scePthreadMutexUnlock(&g_mutex);
 
-        if (c.mode != MODE_OFF && g_pad >= 0) {
-            OrbisPadColor color = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), 255 };
-            scePadSetLightBar(g_pad, &color);
+        if (g_pad >= 0) {
+            if (c.mode == MODE_OFF) {
+                if (!was_off) {
+                    scePadResetLightBar(g_pad);
+                    was_off = 1;
+                }
+            } else {
+                was_off = 0;
+                OrbisPadColor color = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), 255 };
+                scePadSetLightBar(g_pad, &color);
+            }
         }
         sceKernelUsleep(16000);
     }
