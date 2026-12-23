@@ -1,4 +1,4 @@
-/* Lightbar Studio (shcrypta) - PS4 applicatie */
+/* Lightbar Studio (shcrypta) - PS4 applicatie (60 FPS lag-vrije editie) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,7 +95,6 @@ static const int MODE_VALUES[5] = {MODE_SOLID, MODE_RAINBOW, MODE_BREATHING, MOD
 static const char *PRESET_NAMES[6] = {"CYBER CYAN", "NEON VIOLET", "PLASMA PINK", "MATRIX GREEN", "SOLAR AMBER", "PURE CORE"};
 static const uint8_t PRESETS[6][3] = {{0, 240, 255}, {138, 43, 226}, {255, 20, 147}, {0, 255, 65}, {255, 160, 0}, {255, 255, 255}};
 
-/* Gedeeld met de LED-thread, altijd onder g_mutex. */
 static Config g_cfg = { MODE_SOLID, 0, 240, 255, 5, 100 };
 static uint32_t g_color;
 static OrbisPthreadMutex g_mutex;
@@ -108,9 +107,7 @@ static int clampi(int v, int lo, int hi) {
 
 static void config_load(void) {
     FILE *f = fopen(CONFIG_PATH, "r");
-    if (!f) {
-        return;
-    }
+    if (!f) return;
     char line[64];
     while (fgets(line, sizeof(line), f)) {
         int v;
@@ -126,9 +123,7 @@ static void config_load(void) {
 
 static int config_save(const Config *c) {
     FILE *f = fopen(CONFIG_TMP, "w");
-    if (!f) {
-        return 0;
-    }
+    if (!f) return 0;
     int ok = fprintf(f, "mode=%d\nr=%d\ng=%d\nb=%d\nspeed=%d\nbrightness=%d\n",
                      c->mode, c->r, c->g, c->b, c->speed, c->brightness) > 0;
     if (fclose(f) != 0) ok = 0;
@@ -136,7 +131,6 @@ static int config_save(const Config *c) {
     return ok;
 }
 
-/* De teller is een hartslag: stopt die, dan negeert de plugin het lockbestand. */
 static void lock_write(unsigned long beat) {
     FILE *f = fopen(LOCK_PATH, "w");
     if (f) {
@@ -164,7 +158,6 @@ static int smooth_wave(uint64_t t, uint64_t period) {
     return (int)((int64_t)x * x * (3000 - 2 * x) / 1000000);
 }
 
-/* Identiek aan de plugin, zodat app en games hetzelfde tonen. */
 static uint32_t effect_color(const Config *c, uint64_t us) {
     int r = c->r, g = c->g, b = c->b;
     int level = 1000;
@@ -188,13 +181,8 @@ static uint32_t effect_color(const Config *c, uint64_t us) {
 
     int peak = r > g ? (r > b ? r : b) : (g > b ? g : b);
     if (peak < 13) {
-        if (peak == 0) {
-            b = 13;
-        } else {
-            r = r * 13 / peak;
-            g = g * 13 / peak;
-            b = b * 13 / peak;
-        }
+        if (peak == 0) b = 13;
+        else { r = r * 13 / peak; g = g * 13 / peak; b = b * 13 / peak; }
     }
     return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16);
 }
@@ -216,14 +204,14 @@ static void *led_thread(void *arg) {
             OrbisPadColor color = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), 255 };
             scePadSetLightBar(g_pad, &color);
         }
-        sceKernelUsleep(2000);
+        sceKernelUsleep(16000);
     }
     return NULL;
 }
 
 static void fill(SDL_Renderer *ren, int x, int y, int w, int h, SDL_Color c) {
     SDL_Rect rc = {x, y, w, h};
-    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
     SDL_RenderFillRect(ren, &rc);
 }
 
@@ -256,7 +244,6 @@ static int inside(int px, int py, int x, int y, int w, int h) {
     return px >= x && px < x + w && py >= y && py < y + h;
 }
 
-/* Kleur op positie (x, y) van de spectrummatrix: x = tint, y = verzadiging. */
 static void palette_color(int x, int y, int *r, int *g, int *b) {
     hue_to_rgb(x * 1536 / PAL_W, r, g, b);
     int sat = 255 - y * 255 / (PAL_H - 1);
@@ -264,7 +251,6 @@ static void palette_color(int x, int y, int *r, int *g, int *b) {
     *g = 255 - (255 - *g) * sat / 255;
     *b = 255 - (255 - *b) * sat / 255;
 }
-
 static void draw_static(SDL_Renderer *ren, SDL_Surface *s) {
     SDL_Color bg = {10, 12, 20, 255}, grid = {20, 25, 42, 255};
     fill(ren, 0, 0, SCREEN_W, SCREEN_H, bg);
@@ -304,11 +290,8 @@ static void draw_dynamic(SDL_Renderer *ren, const Config *c, uint32_t color, int
     if (c->mode == MODE_OFF) {
         led = PANEL;
     }
-    for (int i = 8; i > 0; i--) {
-        SDL_Color glow = led;
-        glow.a = (uint8_t)(12 + (8 - i) * 4);
-        fill(ren, 100 - i * 5, 185 - i * 4, 800 + i * 10, 90 + i * 8, glow);
-    }
+    SDL_Color glow = { (uint8_t)(led.r / 3), (uint8_t)(led.g / 3), (uint8_t)(led.b / 3), 255 };
+    fill(ren, 88, 175, 824, 110, glow);
     fill(ren, 100, 185, 800, 90, led);
 
     for (int i = 0; i < 5; i++) {
@@ -322,7 +305,6 @@ static void draw_dynamic(SDL_Renderer *ren, const Config *c, uint32_t color, int
     draw_slider(ren, 700, "SPEED", c->speed, 1, 10, "");
     draw_slider(ren, 820, "BRIGHTNESS", c->brightness, 5, 100, "%");
 
-    /* Kruis op de dichtstbijzijnde plek van de huidige kleur. */
     int max = c->r > c->g ? (c->r > c->b ? c->r : c->b) : (c->g > c->b ? c->g : c->b);
     int min = c->r < c->g ? (c->r < c->b ? c->r : c->b) : (c->g < c->b ? c->g : c->b);
     int d = max - min, hue = 0;
@@ -363,14 +345,11 @@ static void draw_dynamic(SDL_Renderer *ren, const Config *c, uint32_t color, int
 }
 
 static void draw_cursor(SDL_Renderer *ren, int x, int y, int pressed) {
-    SDL_Color glow = {0, 240, 255, 70};
     int s = pressed ? 9 : 14;
-    fill(ren, x - s - 4, y - s - 4, 2 * s + 9, 2 * s + 9, glow);
     frame_rect(ren, x - s, y - s, 2 * s + 1, 2 * s + 1, 3, CYAN);
     fill(ren, x - 2, y - 2, 5, 5, WHITE);
 }
 
-/* drag: 0 = geen, 1 = snelheid, 2 = helderheid, 3 = palet. */
 static int click(Config *c, int x, int y) {
     for (int i = 0; i < 5; i++) {
         if (inside(x, y, 100 + (i % 2) * 410, 330 + (i / 2) * 100, 390, 80)) c->mode = MODE_VALUES[i];
@@ -405,7 +384,7 @@ static float stick_axis(int raw) {
     if (a <= 22) return 0.0f;
     float t = (float)(a - 22) / 105.0f;
     if (t > 1.0f) t = 1.0f;
-    float speed = 2.0f + 18.0f * t * t;
+    float speed = 3.0f + 22.0f * t * t;
     return v < 0 ? -speed : speed;
 }
 
@@ -435,7 +414,6 @@ int main(void) {
     if (win) screen = SDL_GetWindowSurface(win);
     if (screen) ren = SDL_CreateSoftwareRenderer(screen);
     if (ren) {
-        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
         draw_static(ren, screen);
         bg = SDL_ConvertSurface(screen, screen->format, 0);
     }
@@ -447,7 +425,7 @@ int main(void) {
 
     Config c = g_cfg;
     float cx = SCREEN_W / 2.0f, cy = SCREEN_H / 2.0f;
-    uint32_t prev = 0xFFFFFFFFu; /* voorkomt een klik door een al ingedrukte knop */
+    uint32_t prev = 0xFFFFFFFFu;
     int drag = 0, saved = 0, failed = 0, hold = 0;
     unsigned long frames = 0;
 
@@ -470,8 +448,8 @@ int main(void) {
             uint32_t dpad = now & (ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN |
                                    ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT);
             hold = dpad ? hold + 1 : 0;
-            uint32_t step = hold > 18 ? dpad : (pressed & dpad);
-            float px = hold > 18 ? 3.0f : 1.0f;
+            uint32_t step = hold > 12 ? dpad : (pressed & dpad);
+            float px = hold > 12 ? 5.0f : 2.0f;
             if (step & ORBIS_PAD_BUTTON_UP) cy -= px;
             if (step & ORBIS_PAD_BUTTON_DOWN) cy += px;
             if (step & ORBIS_PAD_BUTTON_LEFT) cx -= px;
