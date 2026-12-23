@@ -1,4 +1,4 @@
-/* Lightbar Studio (shcrypta) - PS4 applicatie (60 FPS lag-vrije editie) */
+/* Lightbar Studio (shcrypta) - PS4 applicatie (Snelle Texture Editie) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -251,28 +251,20 @@ static void palette_color(int x, int y, int *r, int *g, int *b) {
     *g = 255 - (255 - *g) * sat / 255;
     *b = 255 - (255 - *b) * sat / 255;
 }
-static void draw_static(SDL_Renderer *ren, SDL_Surface *s) {
-    SDL_Color bg = {10, 12, 20, 255}, grid = {20, 25, 42, 255};
-    fill(ren, 0, 0, SCREEN_W, SCREEN_H, bg);
-    for (int x = 0; x < SCREEN_W; x += 60) fill(ren, x, 0, 1, SCREEN_H, grid);
-    for (int y = 0; y < SCREEN_H; y += 60) fill(ren, 0, y, SCREEN_W, 1, grid);
-    fill(ren, 0, 100, SCREEN_W, 3, CYAN);
-    fill(ren, 0, 106, SCREEN_W, 2, PURPLE);
-    fill(ren, 0, 940, SCREEN_W, 2, PURPLE);
-    text_center(ren, SCREEN_W / 2, 32, 7, CYAN, "LIGHTBAR STUDIO (SHCRYPTA)");
-    text(ren, 100, 140, 3, GREY, "LIVE LIGHTBAR PREVIEW");
-    text(ren, PAL_X, 140, 3, GREY, "SPECTRUM MATRIX");
-    text(ren, PAL_X, 590, 3, GREY, "QUICK COLOR PRESETS");
-    text(ren, 100, 960, 2, GREY, "L3 / D-PAD: MOVE   X: CLICK   O: SAVE + EXIT");
-    SDL_RenderPresent(ren);
+static SDL_Texture *build_palette_texture(SDL_Renderer *ren) {
+    SDL_Surface *s = SDL_CreateRGBSurface(0, PAL_W, PAL_H, 32, 0, 0, 0, 0);
+    if (!s) return NULL;
     for (int y = 0; y < PAL_H; y++) {
-        uint32_t *line = (uint32_t *)((uint8_t *)s->pixels + (PAL_Y + y) * s->pitch) + PAL_X;
+        uint32_t *line = (uint32_t *)((uint8_t *)s->pixels + y * s->pitch);
         for (int x = 0; x < PAL_W; x++) {
             int r, g, b;
             palette_color(x, y, &r, &g, &b);
             line[x] = SDL_MapRGB(s->format, (uint8_t)r, (uint8_t)g, (uint8_t)b);
         }
     }
+    SDL_Texture *tex = SDL_CreateTextureFromSurface(ren, s);
+    SDL_FreeSurface(s);
+    return tex;
 }
 
 static void draw_slider(SDL_Renderer *ren, int y, const char *name, int value, int lo, int hi, const char *unit) {
@@ -285,11 +277,20 @@ static void draw_slider(SDL_Renderer *ren, int y, const char *name, int value, i
     fill(ren, 100 + w - 8, y - 8, 16, 42, CYAN);
 }
 
-static void draw_dynamic(SDL_Renderer *ren, const Config *c, uint32_t color, int saved, int failed) {
+static void draw_ui(SDL_Renderer *ren, SDL_Texture *pal_tex, const Config *c, uint32_t color, int saved, int failed) {
+    SDL_Color bg = {10, 12, 20, 255};
+    fill(ren, 0, 0, SCREEN_W, SCREEN_H, bg);
+    fill(ren, 0, 100, SCREEN_W, 3, CYAN);
+    fill(ren, 0, 106, SCREEN_W, 2, PURPLE);
+    fill(ren, 0, 940, SCREEN_W, 2, PURPLE);
+    text_center(ren, SCREEN_W / 2, 32, 7, CYAN, "LIGHTBAR STUDIO (SHCRYPTA)");
+    text(ren, 100, 140, 3, GREY, "LIVE LIGHTBAR PREVIEW");
+    text(ren, PAL_X, 140, 3, GREY, "SPECTRUM MATRIX");
+    text(ren, PAL_X, 590, 3, GREY, "QUICK COLOR PRESETS");
+    text(ren, 100, 960, 2, GREY, "L3 / D-PAD: MOVE   X: CLICK   O: SAVE + EXIT");
+
     SDL_Color led = {(uint8_t)color, (uint8_t)(color >> 8), (uint8_t)(color >> 16), 255};
-    if (c->mode == MODE_OFF) {
-        led = PANEL;
-    }
+    if (c->mode == MODE_OFF) led = PANEL;
     SDL_Color glow = { (uint8_t)(led.r / 3), (uint8_t)(led.g / 3), (uint8_t)(led.b / 3), 255 };
     fill(ren, 88, 175, 824, 110, glow);
     fill(ren, 100, 185, 800, 90, led);
@@ -304,6 +305,11 @@ static void draw_dynamic(SDL_Renderer *ren, const Config *c, uint32_t color, int
 
     draw_slider(ren, 700, "SPEED", c->speed, 1, 10, "");
     draw_slider(ren, 820, "BRIGHTNESS", c->brightness, 5, 100, "%");
+
+    if (pal_tex) {
+        SDL_Rect dst = { PAL_X, PAL_Y, PAL_W, PAL_H };
+        SDL_RenderCopy(ren, pal_tex, NULL, &dst);
+    }
 
     int max = c->r > c->g ? (c->r > c->b ? c->r : c->b) : (c->g > c->b ? c->g : c->b);
     int min = c->r < c->g ? (c->r < c->b ? c->r : c->b) : (c->g < c->b ? c->g : c->b);
@@ -405,18 +411,14 @@ int main(void) {
     }
 
     SDL_Window *win = NULL;
-    SDL_Surface *screen = NULL, *bg = NULL;
     SDL_Renderer *ren = NULL;
     if (SDL_Init(SDL_INIT_VIDEO) == 0) {
-        win = SDL_CreateWindow("Lightbar Studio (shcrypta)", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+        win = SDL_CreateWindow("Lightbar Studio (shcrypta)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN);
+        if (!win) win = SDL_CreateWindow("Lightbar Studio (shcrypta)", 0, 0, SCREEN_W, SCREEN_H, 0);
     }
-    if (win) screen = SDL_GetWindowSurface(win);
-    if (screen) ren = SDL_CreateSoftwareRenderer(screen);
-    if (ren) {
-        draw_static(ren, screen);
-        bg = SDL_ConvertSurface(screen, screen->format, 0);
-    }
+    if (win) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    SDL_Texture *pal_tex = ren ? build_palette_texture(ren) : NULL;
     sceSystemServiceHideSplashScreen();
 
     scePthreadMutexInit(&g_mutex, NULL, "lb_cfg");
@@ -429,7 +431,7 @@ int main(void) {
     int drag = 0, saved = 0, failed = 0, hold = 0;
     unsigned long frames = 0;
 
-    while (bg) {
+    while (ren) {
         uint32_t start = SDL_GetTicks();
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -481,11 +483,9 @@ int main(void) {
         uint32_t color = g_color;
         scePthreadMutexUnlock(&g_mutex);
 
-        SDL_BlitSurface(bg, NULL, screen, NULL);
-        draw_dynamic(ren, &c, color, saved, failed);
+        draw_ui(ren, pal_tex, &c, color, saved, failed);
         draw_cursor(ren, (int)cx, (int)cy, (prev & ORBIS_PAD_BUTTON_CROSS) != 0);
         SDL_RenderPresent(ren);
-        SDL_UpdateWindowSurface(win);
 
         if (++frames % 30 == 0) lock_write(frames);
         uint32_t used = SDL_GetTicks() - start;
@@ -496,7 +496,7 @@ int main(void) {
     if (threaded) scePthreadJoin(thread, NULL);
     config_save(&c);
     unlink(LOCK_PATH);
-    if (bg) SDL_FreeSurface(bg);
+    if (pal_tex) SDL_DestroyTexture(pal_tex);
     if (ren) SDL_DestroyRenderer(ren);
     if (win) SDL_DestroyWindow(win);
     SDL_Quit();
