@@ -8,6 +8,7 @@
 #include <orbis/libkernel.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
+#include <orbis/SystemService.h>
 #include <SDL.h>
 
 #define W 1920
@@ -181,7 +182,7 @@ static void draw_ui(uint32_t tick) {
     draw_rect(0, 0, W, 6, 0, 240, 255);
     draw_rect(0, H - 6, W, 6, 138, 43, 226);
 
-    draw_text("LIGHBAR STUDIO (SHCRYPTA)", 110, 48, 6, 240, 248, 255);
+    draw_text("LIGHTBAR STUDIO (SHCRYPTA)", 110, 48, 6, 240, 248, 255);
     draw_text("NEURAL DUALSHOCK 4 INTERFACE  //  MOVE L3 CURSOR & PRESS X", 112, 108, 3, 0, 220, 255);
 
     draw_rect(110, 165, 810, 770, 16, 20, 32);
@@ -289,10 +290,11 @@ int main(void) {
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
         set_lock(false);
-        return 1;
+        sceSystemServiceLoadExec("exit", NULL);
+        return 0;
     }
-    window = SDL_CreateWindow("Lighbar Studio (shcrypta)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_FULLSCREEN);
-    if (!window) window = SDL_CreateWindow("Lighbar Studio (shcrypta)", 0, 0, W, H, 0);
+    window = SDL_CreateWindow("Lightbar Studio (shcrypta)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_FULLSCREEN);
+    if (!window) window = SDL_CreateWindow("Lightbar Studio (shcrypta)", 0, 0, W, H, 0);
     renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
     SDL_Joystick *joy = NULL;
@@ -304,7 +306,6 @@ int main(void) {
     uint32_t tick = 0;
     bool prev_cross = false;
 
-    // 60 FPS Hoofd-loop
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -323,8 +324,15 @@ int main(void) {
             SDL_JoystickUpdate();
             int ax = SDL_JoystickGetAxis(joy, 0);
             int ay = SDL_JoystickGetAxis(joy, 1);
-            if (abs(ax) > 4500) cur_x = clampi(cur_x + ax / 1800, 10, W - 10);
-            if (abs(ay) > 4500) cur_y = clampi(cur_y + ay / 1800, 10, H - 10);
+            // Ruime deadzone van 10500 tegen stickdrift
+            if (abs(ax) > 10500) {
+                int dx = (ax > 0) ? (ax - 10500) / 1400 : (ax + 10500) / 1400;
+                cur_x = clampi(cur_x + dx, 10, W - 10);
+            }
+            if (abs(ay) > 10500) {
+                int dy = (ay > 0) ? (ay - 10500) / 1400 : (ay + 10500) / 1400;
+                cur_y = clampi(cur_y + dy, 10, H - 10);
+            }
 
             uint8_t hat = SDL_JoystickGetHat(joy, 0);
             if (hat & SDL_HAT_UP)    cur_y = clampi(cur_y - 7, 10, H - 10);
@@ -339,20 +347,21 @@ int main(void) {
         if (cross_down) handle_click(cur_x, cur_y, !prev_cross);
         prev_cross = cross_down;
 
-        // UI tekenen
         draw_ui(tick);
 
-        // Lightbar exact 1x per frame (60Hz) net voor de frame-swap updaten, nergens tussendoor resetten
         if (handle < 0 && sceUserServiceGetInitialUser(&user) == 0) {
             handle = scePadGetHandle(user, 0, 0);
         }
         if (handle >= 0) {
             OrbisPadColor color = effect_color(++tick);
-            scePadSetLightBar(handle, &color);
+            // 4x snel na elkaar zetten per frame zodat SceShellCore hem niet overschrijft
+            for (int w = 0; w < 4; w++) {
+                scePadSetLightBar(handle, &color);
+                sceKernelUsleep(2500);
+            }
         }
 
         SDL_RenderPresent(renderer);
-        SDL_Delay(16);
     }
 
     save_config();
@@ -361,5 +370,6 @@ int main(void) {
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
     SDL_Quit();
+    sceSystemServiceLoadExec("exit", NULL);
     return 0;
 }
