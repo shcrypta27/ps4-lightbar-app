@@ -4,6 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <orbis/libkernel.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
@@ -12,6 +13,7 @@
 #define W 1920
 #define H 1080
 #define CFG "/data/GoldHEN/lightbar_config.ini"
+#define LOCK_FILE "/data/GoldHEN/lightbar_app.lock"
 
 enum { MODE_STATIC, MODE_RAINBOW, MODE_BREATHING, MODE_PULSE, MODE_OFF, MODE_COUNT };
 static const char *modes[MODE_COUNT] = {
@@ -68,6 +70,16 @@ static bool in_box(int x, int y, int bx, int by, int bw, int bh) {
     return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
 }
 
+static void set_lock(bool active) {
+    mkdir("/data/GoldHEN", 0777);
+    if (active) {
+        FILE *f = fopen(LOCK_FILE, "w");
+        if (f) { fputs("1", f); fclose(f); }
+    } else {
+        unlink(LOCK_FILE);
+    }
+}
+
 static void load_config(void) {
     FILE *f = fopen(CFG, "r");
     if (!f) return;
@@ -117,7 +129,6 @@ static void draw_text(const char *s, int x, int y, int scale, int r, int g, int 
     }
 }
 static void handle_click(int x, int y, bool just_pressed) {
-    // 1. Klik/sleep op Kleurenpalet (x: 1030..1750, y: 270..630)
     if (in_box(x, y, 1030, 270, 720, 360)) {
         palette_x = clampi((x - 1030) / 2, 0, 359);
         palette_y = clampi((y - 270) / 2, 0, 179);
@@ -126,13 +137,11 @@ static void handle_click(int x, int y, bool just_pressed) {
         saved_banner = false;
     }
 
-    // 2. Klik/sleep op Speed schuifbalk (x: 160..860, y: 690..740)
     if (in_box(x, y, 160, 690, 700, 50)) {
         cfg.speed = clampi(1 + (x - 160) * 10 / 700, 1, 10);
         saved_banner = false;
     }
 
-    // 3. Klik/sleep op Brightness schuifbalk (x: 160..860, y: 790..840)
     if (in_box(x, y, 160, 790, 700, 50)) {
         cfg.brightness = clampi((x - 160) * 100 / 700, 5, 100);
         saved_banner = false;
@@ -140,7 +149,6 @@ static void handle_click(int x, int y, bool just_pressed) {
 
     if (!just_pressed) return;
 
-    // 4. Klik op AI Mode tegels (5 stuks links)
     for (int i = 0; i < MODE_COUNT; i++) {
         int bx = 160 + (i % 3) * 240;
         int by = 435 + (i / 3) * 85;
@@ -150,7 +158,6 @@ static void handle_click(int x, int y, bool just_pressed) {
         }
     }
 
-    // 5. Klik op Preset kleurblokken (6 stuks rechtsonder)
     for (int i = 0; i < 6; i++) {
         int bx = 1030 + (i % 3) * 245;
         int by = 680 + (i / 3) * 85;
@@ -161,7 +168,6 @@ static void handle_click(int x, int y, bool just_pressed) {
         }
     }
 
-    // 6. Klik op SAVE knop rechtsonder
     if (in_box(x, y, 1380, 965, 430, 70)) {
         save_config();
     }
@@ -175,18 +181,16 @@ static void draw_ui(uint32_t tick) {
     draw_rect(0, 0, W, 6, 0, 240, 255);
     draw_rect(0, H - 6, W, 6, 138, 43, 226);
 
-    // Header met jouw alias
     draw_text("LIGHBAR STUDIO (SHCRYPTA)", 110, 48, 6, 240, 248, 255);
     draw_text("NEURAL DUALSHOCK 4 INTERFACE  //  MOVE L3 CURSOR & PRESS X", 112, 108, 3, 0, 220, 255);
 
-    // Linker Kaart: Live Preview + AI Modes + Sliders
     draw_rect(110, 165, 810, 770, 16, 20, 32);
     draw_rect(110, 165, 810, 3, 0, 240, 255);
 
     int pr = cfg.r * cfg.brightness / 100;
     int pg = cfg.g * cfg.brightness / 100;
     int pb = cfg.b * cfg.brightness / 100;
-    int pulse = (int)(sinf((float)tick * 0.1f) * 6.0f);
+    int pulse = (int)(sinf((float)tick * 0.05f) * 6.0f);
     draw_rect(160, 200, 710, 145, 10, 12, 20);
     draw_rect(210 - pulse, 245 - pulse / 2, 610 + pulse * 2, 46 + pulse, pr / 3, pg / 3, pb / 3);
     draw_rect(225, 255, 580, 26, pr, pg, pb);
@@ -214,7 +218,6 @@ static void draw_ui(uint32_t tick) {
     draw_rect(160, 800, 700, 30, 30, 36, 52);
     draw_rect(160, 800, 700 * cfg.brightness / 100, 30, 138, 43, 226);
 
-    // Rechter Kaart: Spectrum Matrix + Presets
     draw_rect(970, 165, 840, 770, 16, 20, 32);
     draw_rect(970, 165, 840, 3, 138, 43, 226);
     draw_text("SPECTRUM MATRIX (CLICK OR DRAG)", 1030, 215, 3, 235, 242, 255);
@@ -242,7 +245,6 @@ static void draw_ui(uint32_t tick) {
     snprintf(buf, sizeof(buf), "RGB: %d  %d  %d", cfg.r, cfg.g, cfg.b);
     draw_text(buf, 1030, 875, 3, 0, 240, 255);
 
-    // Onderste Balk + Klikbare Save Knop
     if (saved_banner) {
         draw_text("SAVED! READY FOR GAMES (CIRCLE TO EXIT)", 110, 985, 3, 0, 245, 150);
     } else {
@@ -253,17 +255,14 @@ static void draw_ui(uint32_t tick) {
     draw_rect(1380, 965, 430, 70, save_hov ? 0 : 20, save_hov ? 220 : 160, save_hov ? 255 : 200);
     draw_text("SAVE & SYNC (X)", 1445, 988, 3, 10, 12, 20);
 
-    // Zwevende Neon Muiscursor
     draw_rect(cur_x - 14, cur_y - 2, 28, 4, 255, 255, 255);
     draw_rect(cur_x - 2, cur_y - 14, 4, 28, 255, 255, 255);
     draw_rect(cur_x - 5, cur_y - 5, 10, 10, 0, 240, 255);
-
-    SDL_RenderPresent(renderer);
 }
 
 static OrbisPadColor effect_color(uint32_t tick) {
     OrbisPadColor c = { cfg.r, cfg.g, cfg.b, 0 };
-    float t = (float)tick / 20.0f;
+    float t = (float)tick / 60.0f;
     if (cfg.mode == MODE_OFF) {
         c.r = c.g = c.b = 0;
     } else if (cfg.mode == MODE_RAINBOW) {
@@ -275,7 +274,7 @@ static OrbisPadColor effect_color(uint32_t tick) {
         float k = (sinf(t * cfg.speed * 0.7f) + 1.0f) * 0.5f;
         c.r = (uint8_t)(c.r * k); c.g = (uint8_t)(c.g * k); c.b = (uint8_t)(c.b * k);
     } else if (cfg.mode == MODE_PULSE) {
-        float k = ((tick * cfg.speed / 15) % 2 == 0) ? 1.0f : 0.25f;
+        float k = ((tick * cfg.speed / 30) % 2 == 0) ? 1.0f : 0.25f;
         c.r = (uint8_t)(c.r * k); c.g = (uint8_t)(c.g * k); c.b = (uint8_t)(c.b * k);
     }
     c.r = c.r * cfg.brightness / 100;
@@ -285,8 +284,13 @@ static OrbisPadColor effect_color(uint32_t tick) {
 }
 
 int main(void) {
+    set_lock(true);
     load_config();
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) return 1;
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
+        set_lock(false);
+        return 1;
+    }
     window = SDL_CreateWindow("Lighbar Studio (shcrypta)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_FULLSCREEN);
     if (!window) window = SDL_CreateWindow("Lighbar Studio (shcrypta)", 0, 0, W, H, 0);
     renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
@@ -299,6 +303,8 @@ int main(void) {
 
     uint32_t tick = 0;
     bool prev_cross = false;
+
+    // 60 FPS Hoofd-loop
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -317,38 +323,40 @@ int main(void) {
             SDL_JoystickUpdate();
             int ax = SDL_JoystickGetAxis(joy, 0);
             int ay = SDL_JoystickGetAxis(joy, 1);
-            if (abs(ax) > 4500) cur_x = clampi(cur_x + ax / 1600, 10, W - 10);
-            if (abs(ay) > 4500) cur_y = clampi(cur_y + ay / 1600, 10, H - 10);
+            if (abs(ax) > 4500) cur_x = clampi(cur_x + ax / 1800, 10, W - 10);
+            if (abs(ay) > 4500) cur_y = clampi(cur_y + ay / 1800, 10, H - 10);
 
-            // D-Pad ondersteuning voor fijne bijstelling
             uint8_t hat = SDL_JoystickGetHat(joy, 0);
-            if (hat & SDL_HAT_UP)    cur_y = clampi(cur_y - 8, 10, H - 10);
-            if (hat & SDL_HAT_DOWN)  cur_y = clampi(cur_y + 8, 10, H - 10);
-            if (hat & SDL_HAT_LEFT)  cur_x = clampi(cur_x - 8, 10, W - 10);
-            if (hat & SDL_HAT_RIGHT) cur_x = clampi(cur_x + 8, 10, W - 10);
+            if (hat & SDL_HAT_UP)    cur_y = clampi(cur_y - 7, 10, H - 10);
+            if (hat & SDL_HAT_DOWN)  cur_y = clampi(cur_y + 7, 10, H - 10);
+            if (hat & SDL_HAT_LEFT)  cur_x = clampi(cur_x - 7, 10, W - 10);
+            if (hat & SDL_HAT_RIGHT) cur_x = clampi(cur_x + 7, 10, W - 10);
 
-            // Knop 0 = Kruisje (X), Knop 1 = Rondje (O)
             cross_down = SDL_JoystickGetButton(joy, 0);
             if (SDL_JoystickGetButton(joy, 1)) running = false;
         }
 
-        if (cross_down) {
-            handle_click(cur_x, cur_y, !prev_cross);
-        }
+        if (cross_down) handle_click(cur_x, cur_y, !prev_cross);
         prev_cross = cross_down;
 
-        if (handle < 0 && sceUserServiceGetInitialUser(&user) == 0) handle = scePadGetHandle(user, 0, 0);
+        // UI tekenen
+        draw_ui(tick);
+
+        // Lightbar exact 1x per frame (60Hz) net voor de frame-swap updaten, nergens tussendoor resetten
+        if (handle < 0 && sceUserServiceGetInitialUser(&user) == 0) {
+            handle = scePadGetHandle(user, 0, 0);
+        }
         if (handle >= 0) {
             OrbisPadColor color = effect_color(++tick);
             scePadSetLightBar(handle, &color);
         }
 
-        draw_ui(tick);
-        SDL_Delay(20);
+        SDL_RenderPresent(renderer);
+        SDL_Delay(16);
     }
 
     save_config();
-    if (handle >= 0) scePadResetLightBar(handle);
+    set_lock(false);
     if (joy) SDL_JoystickClose(joy);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
