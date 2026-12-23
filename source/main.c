@@ -1,4 +1,4 @@
-/* Lightbar Studio (shcrypta) - PS4 applicatie (Vloeiende Effecten Editie) */
+/* Lightbar Studio (shcrypta) - PS4 Application */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +24,17 @@
 #define PAL_W 720
 #define PAL_H 360
 
-enum { MODE_OFF = 0, MODE_SOLID, MODE_RAINBOW, MODE_BREATHING, MODE_PULSE };
+enum {
+    MODE_OFF = 0,
+    MODE_SOLID,
+    MODE_RAINBOW,
+    MODE_WAVE_RAINBOW,
+    MODE_PRISM_SHIFT,
+    MODE_BREATHING,
+    MODE_PULSE,
+    MODE_POLICE,
+    MODE_MAX
+};
 
 typedef struct {
     int mode, r, g, b, speed, brightness;
@@ -91,8 +101,15 @@ static const SDL_Color WHITE = {235, 240, 255, 255};
 static const SDL_Color GREY = {130, 140, 170, 255};
 static const SDL_Color PANEL = {18, 21, 36, 255};
 
-static const char *MODE_NAMES[5] = {"NEURAL SOLID", "CYBER RAINBOW", "AI BREATHING", "QUANTUM PULSE", "OFFLINE"};
-static const int MODE_VALUES[5] = {MODE_SOLID, MODE_RAINBOW, MODE_BREATHING, MODE_PULSE, MODE_OFF};
+static const char *MODE_NAMES[8] = {
+    "NEURAL SOLID", "CYBER RAINBOW", "WAVE RAINBOW", "PRISM SHIFT",
+    "AI BREATHING", "QUANTUM PULSE", "POLICE STROBE", "OFFLINE"
+};
+static const int MODE_VALUES[8] = {
+    MODE_SOLID, MODE_RAINBOW, MODE_WAVE_RAINBOW, MODE_PRISM_SHIFT,
+    MODE_BREATHING, MODE_PULSE, MODE_POLICE, MODE_OFF
+};
+
 static const char *PRESET_NAMES[6] = {"CYBER CYAN", "NEON VIOLET", "PLASMA PINK", "MATRIX GREEN", "SOLAR AMBER", "PURE CORE"};
 static const uint8_t PRESETS[6][3] = {{0, 240, 255}, {138, 43, 226}, {255, 20, 147}, {0, 255, 65}, {255, 160, 0}, {255, 255, 255}};
 
@@ -111,7 +128,7 @@ static void config_load(void) {
     char line[64];
     while (fgets(line, sizeof(line), f)) {
         int v;
-        if (sscanf(line, "mode=%d", &v) == 1) g_cfg.mode = clampi(v, MODE_OFF, MODE_PULSE);
+        if (sscanf(line, "mode=%d", &v) == 1) g_cfg.mode = clampi(v, MODE_OFF, MODE_MAX - 1);
         else if (sscanf(line, "r=%d", &v) == 1) g_cfg.r = clampi(v, 0, 255);
         else if (sscanf(line, "g=%d", &v) == 1) g_cfg.g = clampi(v, 0, 255);
         else if (sscanf(line, "b=%d", &v) == 1) g_cfg.b = clampi(v, 0, 255);
@@ -140,7 +157,8 @@ static void lock_write(unsigned long beat) {
 }
 
 static void hue_to_rgb(int hue, int *r, int *g, int *b) {
-    int region = (hue / 256) % 6;
+    hue = ((hue % 1536) + 1536) % 1536;
+    int region = hue / 256;
     int x = hue % 256;
     switch (region) {
         case 0:  *r = 255;     *g = x;       *b = 0;       break;
@@ -153,32 +171,43 @@ static void hue_to_rgb(int hue, int *r, int *g, int *b) {
 }
 
 static uint32_t effect_color(const Config *c, uint64_t us) {
-    if (c->mode == MODE_OFF) {
-        return 0;
-    }
+    if (c->mode == MODE_OFF) return 0;
     int r = c->r, g = c->g, b = c->b;
-    float sec = (float)(us / 1000ULL) / 1000.0f;
-    float spd = 0.4f + (float)c->speed * 0.35f;
-    float mult = 1.0f;
+    double sec = (double)us / 1000000.0;
+    double spd = 0.45 + (double)c->speed * 0.35;
+    double mult = 1.0;
 
     if (c->mode == MODE_RAINBOW) {
-        int hue = (int)(fmodf(sec * spd * 300.0f, 1536.0f));
+        int hue = (int)fmod(sec * spd * 320.0, 1536.0);
         hue_to_rgb(hue, &r, &g, &b);
+    } else if (c->mode == MODE_WAVE_RAINBOW) {
+        double phase = sec * spd * 1.4;
+        int hue = (int)fmod(phase * 512.0 + sin(phase * 3.14159) * 180.0, 1536.0);
+        hue_to_rgb(hue, &r, &g, &b);
+        mult = 0.25 + 0.75 * ((sin(phase * 6.28318) + 1.0) * 0.5);
+    } else if (c->mode == MODE_PRISM_SHIFT) {
+        int step = (int)(sec * spd * 3.2) % 6;
+        hue_to_rgb(step * 256, &r, &g, &b);
     } else if (c->mode == MODE_BREATHING) {
-        float wave = (sinf(sec * spd * 2.2f) + 1.0f) * 0.5f;
-        mult = 0.08f + 0.92f * (wave * wave);
+        double wave = (sin(sec * spd * 2.4) + 1.0) * 0.5;
+        mult = 0.08 + 0.92 * (wave * wave);
     } else if (c->mode == MODE_PULSE) {
-        float cyc = fmodf(sec * spd * 0.85f, 1.0f);
-        if (cyc < 0.16f) {
-            mult = 0.10f + 0.90f * sinf((cyc / 0.16f) * 3.14159f);
-        } else if (cyc >= 0.24f && cyc < 0.40f) {
-            mult = 0.10f + 0.90f * sinf(((cyc - 0.24f) / 0.16f) * 3.14159f);
+        double cyc = fmod(sec * spd * 0.9, 1.0);
+        if (cyc < 0.16) {
+            mult = 0.10 + 0.90 * sin((cyc / 0.16) * 3.14159);
+        } else if (cyc >= 0.24 && cyc < 0.40) {
+            mult = 0.10 + 0.90 * sin(((cyc - 0.24) / 0.16) * 3.14159);
         } else {
-            mult = 0.08f;
+            mult = 0.08;
         }
+    } else if (c->mode == MODE_POLICE) {
+        int flash = (int)(sec * spd * 7.0) % 4;
+        if (flash == 0) { r = 255; g = 0; b = 0; }
+        else if (flash == 2) { r = 0; g = 40; b = 255; }
+        else { r = 10; g = 0; b = 20; }
     }
 
-    float bright = ((float)c->brightness / 100.0f) * mult;
+    double bright = ((double)c->brightness / 100.0) * mult;
     r = clampi((int)(r * bright), 0, 255);
     g = clampi((int)(g * bright), 0, 255);
     b = clampi((int)(b * bright), 0, 255);
@@ -217,11 +246,10 @@ static void *led_thread(void *arg) {
                 scePadSetLightBar(g_pad, &color);
             }
         }
-        sceKernelUsleep(16000);
+        sceKernelUsleep(4000);
     }
     return NULL;
 }
-
 static void fill(SDL_Renderer *ren, int x, int y, int w, int h, SDL_Color c) {
     SDL_Rect rc = {x, y, w, h};
     SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
@@ -264,6 +292,7 @@ static void palette_color(int x, int y, int *r, int *g, int *b) {
     *g = 255 - (255 - *g) * sat / 255;
     *b = 255 - (255 - *b) * sat / 255;
 }
+
 static SDL_Texture *build_palette_texture(SDL_Renderer *ren) {
     SDL_Surface *s = SDL_CreateRGBSurface(0, PAL_W, PAL_H, 32, 0, 0, 0, 0);
     if (!s) return NULL;
@@ -283,11 +312,11 @@ static SDL_Texture *build_palette_texture(SDL_Renderer *ren) {
 static void draw_slider(SDL_Renderer *ren, int y, const char *name, int value, int lo, int hi, const char *unit) {
     char buf[48];
     snprintf(buf, sizeof(buf), "%s: %d%s", name, value, unit);
-    text(ren, 100, y - 40, 3, WHITE, buf);
-    fill(ren, 100, y, 800, 26, PANEL);
+    text(ren, 100, y - 36, 3, WHITE, buf);
+    fill(ren, 100, y, 800, 24, PANEL);
     int w = (value - lo) * 800 / (hi - lo);
-    fill(ren, 100, y, w, 26, PURPLE);
-    fill(ren, 100 + w - 8, y - 8, 16, 42, CYAN);
+    fill(ren, 100, y, w, 24, PURPLE);
+    fill(ren, 100 + w - 8, y - 7, 16, 38, CYAN);
 }
 
 static void draw_ui(SDL_Renderer *ren, SDL_Texture *pal_tex, const Config *c, uint32_t color, int saved, int failed) {
@@ -297,27 +326,28 @@ static void draw_ui(SDL_Renderer *ren, SDL_Texture *pal_tex, const Config *c, ui
     fill(ren, 0, 106, SCREEN_W, 2, PURPLE);
     fill(ren, 0, 940, SCREEN_W, 2, PURPLE);
     text_center(ren, SCREEN_W / 2, 32, 7, CYAN, "LIGHTBAR STUDIO (SHCRYPTA)");
-    text(ren, 100, 140, 3, GREY, "LIVE LIGHTBAR PREVIEW");
-    text(ren, PAL_X, 140, 3, GREY, "SPECTRUM MATRIX");
+    text(ren, 100, 136, 3, GREY, "LIVE LIGHTBAR PREVIEW");
+    text(ren, PAL_X, 136, 3, GREY, "SPECTRUM MATRIX");
     text(ren, PAL_X, 590, 3, GREY, "QUICK COLOR PRESETS");
     text(ren, 100, 960, 2, GREY, "L3 / D-PAD: MOVE   X: CLICK   O: SAVE + EXIT");
 
     SDL_Color led = {(uint8_t)color, (uint8_t)(color >> 8), (uint8_t)(color >> 16), 255};
     if (c->mode == MODE_OFF) led = PANEL;
     SDL_Color glow = { (uint8_t)(led.r / 3), (uint8_t)(led.g / 3), (uint8_t)(led.b / 3), 255 };
-    fill(ren, 88, 175, 824, 110, glow);
-    fill(ren, 100, 185, 800, 90, led);
+    fill(ren, 90, 168, 820, 88, glow);
+    fill(ren, 100, 176, 800, 72, led);
 
-    for (int i = 0; i < 5; i++) {
-        int x = 100 + (i % 2) * 410, y = 330 + (i / 2) * 100;
+    for (int i = 0; i < 8; i++) {
+        int x = 100 + (i % 2) * 410;
+        int y = 278 + (i / 2) * 84;
         int on = c->mode == MODE_VALUES[i];
-        fill(ren, x, y, 390, 80, PANEL);
-        frame_rect(ren, x, y, 390, 80, on ? 5 : 2, on ? CYAN : PURPLE);
-        text_center(ren, x + 195, y + 29, 3, on ? CYAN : WHITE, MODE_NAMES[i]);
+        fill(ren, x, y, 390, 68, PANEL);
+        frame_rect(ren, x, y, 390, 68, on ? 5 : 2, on ? CYAN : PURPLE);
+        text_center(ren, x + 195, y + 23, 3, on ? CYAN : WHITE, MODE_NAMES[i]);
     }
 
-    draw_slider(ren, 700, "SPEED", c->speed, 1, 10, "");
-    draw_slider(ren, 820, "BRIGHTNESS", c->brightness, 5, 100, "%");
+    draw_slider(ren, 675, "SPEED", c->speed, 1, 10, "");
+    draw_slider(ren, 795, "BRIGHTNESS", c->brightness, 5, 100, "%");
 
     if (pal_tex) {
         SDL_Rect dst = { PAL_X, PAL_Y, PAL_W, PAL_H };
@@ -362,29 +392,34 @@ static void draw_ui(SDL_Renderer *ren, SDL_Texture *pal_tex, const Config *c, ui
     frame_rect(ren, 1380, 965, 440, 90, 4, CYAN);
     text_center(ren, 1600, 996, 4, WHITE, "SAVE + SYNC (X)");
 }
-
 static void draw_cursor(SDL_Renderer *ren, int x, int y, int pressed) {
     int s = pressed ? 9 : 14;
     frame_rect(ren, x - s, y - s, 2 * s + 1, 2 * s + 1, 3, CYAN);
     fill(ren, x - 2, y - 2, 5, 5, WHITE);
 }
 
+static int is_rainbow_or_off(int m) {
+    return m == MODE_OFF || m == MODE_RAINBOW || m == MODE_WAVE_RAINBOW || m == MODE_PRISM_SHIFT || m == MODE_POLICE;
+}
+
 static int click(Config *c, int x, int y) {
-    for (int i = 0; i < 5; i++) {
-        if (inside(x, y, 100 + (i % 2) * 410, 330 + (i / 2) * 100, 390, 80)) c->mode = MODE_VALUES[i];
+    for (int i = 0; i < 8; i++) {
+        int bx = 100 + (i % 2) * 410;
+        int by = 278 + (i / 2) * 84;
+        if (inside(x, y, bx, by, 390, 68)) c->mode = MODE_VALUES[i];
     }
     for (int i = 0; i < 6; i++) {
         if (inside(x, y, PAL_X + (i % 3) * 245, 635 + (i / 3) * 100, 230, 80)) {
             c->r = PRESETS[i][0];
             c->g = PRESETS[i][1];
             c->b = PRESETS[i][2];
-            if (c->mode == MODE_OFF || c->mode == MODE_RAINBOW) c->mode = MODE_SOLID;
+            if (is_rainbow_or_off(c->mode)) c->mode = MODE_SOLID;
         }
     }
-    if (inside(x, y, 80, 685, 840, 56)) return 1;
-    if (inside(x, y, 80, 805, 840, 56)) return 2;
+    if (inside(x, y, 80, 660, 840, 56)) return 1;
+    if (inside(x, y, 80, 780, 840, 56)) return 2;
     if (inside(x, y, PAL_X, PAL_Y, PAL_W, PAL_H)) {
-        if (c->mode == MODE_OFF || c->mode == MODE_RAINBOW) c->mode = MODE_SOLID;
+        if (is_rainbow_or_off(c->mode)) c->mode = MODE_SOLID;
         return 3;
     }
     return 0;
