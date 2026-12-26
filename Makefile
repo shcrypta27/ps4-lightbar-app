@@ -1,6 +1,8 @@
 # Lightbar Studio (shcrypta) - PS4 application
 # Requires: OO_PS4_TOOLCHAIN, clang, lld, python3.
 
+SHELL := /bin/bash
+
 ifndef OO_PS4_TOOLCHAIN
 $(error OO_PS4_TOOLCHAIN is not set)
 endif
