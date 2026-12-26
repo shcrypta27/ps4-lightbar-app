@@ -22,9 +22,8 @@ LD := ld.lld
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 
 # PkgTool.Core requires OpenSSL 1.1, which is no longer shipped with ubuntu-22.04.
-UBUNTU_MIRROR := http://ubuntu.com
-SSL_DIR       := $(CURDIR)/$(INTDIR)/ssl
-SSL_LIB       := $(SSL_DIR)/usr/lib/x86_64-linux-gnu/libssl.so.1.1
+SSL_DIR := $(CURDIR)/$(INTDIR)/ssl
+SSL_LIB := $(SSL_DIR)/usr/lib/x86_64-linux-gnu/libssl.so.1.1
 
 CFLAGS  := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -Wall -Wextra \
            -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
@@ -80,11 +79,10 @@ pkg.gp4: $(FILES)
 
 $(SSL_LIB):
 	@mkdir -p $(SSL_DIR)
-	@read -r DEB_PATH DEB_SHA <<< "$$(curl -fsSL $(UBUNTU_MIRROR)/dists/focal-security/main/binary-amd64/Packages.gz | gzip -dc | awk '/^Package: libssl1\.1$$/{f=1} f && /^Filename:/{fn=$$2} f && /^SHA256:/{print fn, $$2; exit}')"; \
-	test -n "$$DEB_PATH" && test -n "$$DEB_SHA"; \
-	curl -fsSL -o $(INTDIR)/libssl1.1.deb "$(UBUNTU_MIRROR)/$$DEB_PATH"; \
-	echo "$$DEB_SHA  $(INTDIR)/libssl1.1.deb" | sha256sum -c -; \
-	dpkg-deb -x $(INTDIR)/libssl1.1.deb $(SSL_DIR)
+	echo "deb http://ubuntu.com focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list > /dev/null
+	sudo apt-get update -qq
+	cd $(INTDIR) && apt-get download libssl1.1
+	dpkg-deb -x $(INTDIR)/libssl1.1_*.deb $(SSL_DIR)
 
 Lightbar_Customizer.pkg: pkg.gp4 $(SSL_LIB)
 	LD_LIBRARY_PATH=$(SSL_DIR)/usr/lib/x86_64-linux-gnu $(BIN)/PkgTool.Core pkg_build pkg.gp4 .
