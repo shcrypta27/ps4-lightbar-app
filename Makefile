@@ -1,8 +1,8 @@
-# Lightbar Studio (shcrypta) - PS4 applicatie
-# Vereist: OO_PS4_TOOLCHAIN, clang, lld, python3.
+# Lightbar Studio (shcrypta) - PS4 application
+# Requires: OO_PS4_TOOLCHAIN, clang, lld, python3.
 
 ifndef OO_PS4_TOOLCHAIN
-$(error OO_PS4_TOOLCHAIN is niet ingesteld)
+$(error OO_PS4_TOOLCHAIN is not set)
 endif
 
 TITLE      := Lightbar Studio (shcrypta)
@@ -19,7 +19,7 @@ LD := ld.lld
 
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 
-# PkgTool.Core heeft OpenSSL 1.1 nodig; ubuntu-22.04 levert dat niet meer mee.
+# PkgTool.Core requires OpenSSL 1.1, which is no longer shipped with ubuntu-22.04.
 SSL_DEB := libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb
 SSL_SHA := 7cf39d70a639017d1dd7c8d36daa2258063608688e449fddf40ffdd46f992a78
 SSL_DIR := $(CURDIR)/$(INTDIR)/ssl
@@ -33,7 +33,8 @@ LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TO
 
 MODULES := sce_module/libc.prx sce_module/libSceFios2.prx
 RIGHT   := sce_sys/about/right.sprx
-FILES   := eboot.bin $(RIGHT) sce_sys/param.sfo sce_sys/icon0.png $(MODULES)
+SYS_IMG := sce_sys/icon0.png $(wildcard sce_sys/pic1.png) $(wildcard sce_sys/pic0.png)
+FILES   := eboot.bin $(RIGHT) sce_sys/param.sfo $(SYS_IMG) $(MODULES)
 
 .PHONY: all clean
 all: Lightbar_Customizer.pkg
@@ -54,7 +55,7 @@ $(RIGHT):
 	@mkdir -p sce_sys/about
 	cp $(TOOLCHAIN)/src/modules/right.sprx $@
 
-sce_sys/icon0.png: Makefile
+sce_sys/icon0.png:
 	@mkdir -p sce_sys
 	python3 -c "import zlib,struct,math,colorsys;S=512;g=lambda d,w:math.exp(-(d/w)**2);mix=lambda a,c,k:tuple(min(255,int(a[i]+c[i]*k)) for i in range(3));px=lambda x,y:mix(mix(mix((10,12,22),(0,240,255),g(math.hypot(x-256,y-256)-200,5)),(138,43,226),g(math.hypot(x-256,y-256)-170,7)),tuple(int(255*v) for v in colorsys.hsv_to_rgb(min(max((x-136)/240,0),0.85),1,1)),g(math.hypot(max(abs(x-256)-110,0),y-256),16));raw=b''.join(b'\0'+bytes(v for x in range(S) for v in px(x,y)) for y in range(S));c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d));open('$@','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',S,S,8,2,0,0,0))+c(b'IDAT',zlib.compress(raw,9))+c(b'IEND',b''))"
 
@@ -78,7 +79,7 @@ pkg.gp4: $(FILES)
 
 $(SSL_LIB):
 	@mkdir -p $(SSL_DIR)
-	curl -fsSL -o $(INTDIR)/$(SSL_DEB) http://security.ubuntu.com/ubuntu/pool/main/o/openssl/$(SSL_DEB)
+	curl -fsSL -o $(INTDIR)/$(SSL_DEB) http://ubuntu.com
 	echo "$(SSL_SHA)  $(INTDIR)/$(SSL_DEB)" | sha256sum -c -
 	dpkg-deb -x $(INTDIR)/$(SSL_DEB) $(SSL_DIR)
 
@@ -87,4 +88,4 @@ Lightbar_Customizer.pkg: pkg.gp4 $(SSL_LIB)
 	mv $(CONTENT_ID).pkg $@
 
 clean:
-	rm -rf $(INTDIR) sce_module sce_sys eboot.bin pkg.gp4 Lightbar_Customizer.pkg
+	rm -rf $(INTDIR) sce_module sce_sys/about sce_sys/param.sfo eboot.bin pkg.gp4 Lightbar_Customizer.pkg
