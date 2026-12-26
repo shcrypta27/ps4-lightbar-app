@@ -79,11 +79,11 @@ pkg.gp4: $(FILES)
 
 $(SSL_LIB):
 	@mkdir -p $(SSL_DIR)
-	MIRROR=$$(awk '/^deb http/ {print $$2; exit}' /etc/apt/sources.list); \
-	echo "deb $$MIRROR focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list > /dev/null; \
-	sudo apt-get update -qq; \
-	cd $(INTDIR) && apt-get download libssl1.1; \
-	dpkg-deb -x $(INTDIR)/libssl1.1_*.deb $(SSL_DIR)
+	BASE="http://ubuntu.com"; \
+	DEB=$$(curl -fsSL "$$BASE/" | grep -oE 'libssl1\.1_1\.1\.1f-1ubuntu2\.[0-9]+_amd64\.deb' | sort -V | tail -n1); \
+	test -n "$$DEB"; \
+	curl -fsSL -o $(INTDIR)/$$DEB "$$BASE/$$DEB"; \
+	dpkg-deb -x $(INTDIR)/$$DEB $(SSL_DIR)
 
 Lightbar_Customizer.pkg: pkg.gp4 $(SSL_LIB)
 	LD_LIBRARY_PATH=$(SSL_DIR)/usr/lib/x86_64-linux-gnu $(BIN)/PkgTool.Core pkg_build pkg.gp4 .
