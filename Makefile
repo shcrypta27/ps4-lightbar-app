@@ -20,10 +20,9 @@ LD := ld.lld
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 
 # PkgTool.Core requires OpenSSL 1.1, which is no longer shipped with ubuntu-22.04.
-SSL_DEB := libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb
-SSL_SHA := 7cf39d70a639017d1dd7c8d36daa2258063608688e449fddf40ffdd46f992a78
-SSL_DIR := $(CURDIR)/$(INTDIR)/ssl
-SSL_LIB := $(SSL_DIR)/usr/lib/x86_64-linux-gnu/libssl.so.1.1
+UBUNTU_MIRROR := http://ubuntu.com
+SSL_DIR       := $(CURDIR)/$(INTDIR)/ssl
+SSL_LIB       := $(SSL_DIR)/usr/lib/x86_64-linux-gnu/libssl.so.1.1
 
 CFLAGS  := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -Wall -Wextra \
            -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
@@ -79,9 +78,11 @@ pkg.gp4: $(FILES)
 
 $(SSL_LIB):
 	@mkdir -p $(SSL_DIR)
-	curl -fsSL -o $(INTDIR)/$(SSL_DEB) http://ubuntu.com
-	echo "$(SSL_SHA)  $(INTDIR)/$(SSL_DEB)" | sha256sum -c -
-	dpkg-deb -x $(INTDIR)/$(SSL_DEB) $(SSL_DIR)
+	@read -r DEB_PATH DEB_SHA <<< "$$(curl -fsSL $(UBUNTU_MIRROR)/dists/focal-security/main/binary-amd64/Packages.gz | gzip -dc | awk '/^Package: libssl1\.1$$/{f=1} f && /^Filename:/{fn=$$2} f && /^SHA256:/{print fn, $$2; exit}')"; \
+	test -n "$$DEB_PATH" && test -n "$$DEB_SHA"; \
+	curl -fsSL -o $(INTDIR)/libssl1.1.deb "$(UBUNTU_MIRROR)/$$DEB_PATH"; \
+	echo "$$DEB_SHA  $(INTDIR)/libssl1.1.deb" | sha256sum -c -; \
+	dpkg-deb -x $(INTDIR)/libssl1.1.deb $(SSL_DIR)
 
 Lightbar_Customizer.pkg: pkg.gp4 $(SSL_LIB)
 	LD_LIBRARY_PATH=$(SSL_DIR)/usr/lib/x86_64-linux-gnu $(BIN)/PkgTool.Core pkg_build pkg.gp4 .
