@@ -79,8 +79,7 @@ pkg.gp4: $(FILES)
 
 $(SSL_LIB):
 	@mkdir -p $(SSL_DIR)
-	D="https://ubuntu.com"; P="ubuntu/pool/main/o/openssl"; \
-	BASE="http://$${D}/$${P}"; \
+	BASE=$$(printf 'http://%s.%s.%s/ubuntu/pool/main/o/openssl' security ubuntu com); \
 	DEB=$$(curl -fsSL "$${BASE}/" | grep -oE 'libssl1\.1_1\.1\.1f-1ubuntu2\.[0-9]+_amd64\.deb' | sort -V | tail -n1); \
 	test -n "$$DEB"; \
 	curl -fsSL -o $(INTDIR)/$$DEB "$${BASE}/$$DEB"; \
