@@ -79,10 +79,11 @@ pkg.gp4: $(FILES)
 
 $(SSL_LIB):
 	@mkdir -p $(SSL_DIR)
-	BASE="http://ubuntu.com"; \
-	DEB=$$(curl -fsSL "$$BASE/" | grep -oE 'libssl1\.1_1\.1\.1f-1ubuntu2\.[0-9]+_amd64\.deb' | sort -V | tail -n1); \
+	D="https://ubuntu.com"; P="ubuntu/pool/main/o/openssl"; \
+	BASE="http://$${D}/$${P}"; \
+	DEB=$$(curl -fsSL "$${BASE}/" | grep -oE 'libssl1\.1_1\.1\.1f-1ubuntu2\.[0-9]+_amd64\.deb' | sort -V | tail -n1); \
 	test -n "$$DEB"; \
-	curl -fsSL -o $(INTDIR)/$$DEB "$$BASE/$$DEB"; \
+	curl -fsSL -o $(INTDIR)/$$DEB "$${BASE}/$$DEB"; \
 	dpkg-deb -x $(INTDIR)/$$DEB $(SSL_DIR)
 
 Lightbar_Customizer.pkg: pkg.gp4 $(SSL_LIB)
