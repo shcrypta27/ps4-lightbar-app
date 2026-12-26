@@ -138,7 +138,7 @@ static int g_running = 1;
 static int32_t g_pad = -1;
 
 static int g_hexModal = 0;
-static char g_hexBuf[8] = "00E676";
+static char g_hexBuf[16] = "00E676";
 static int g_hexLen = 6;
 static int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -193,7 +193,8 @@ static void hue_to_rgb(int hue, int *r, int *g, int *b) {
 }
 
 static uint32_t effect_color(const Config *c, uint64_t us) {
-    uint32_t v = lb_color(c->mode, c->r, c->g, c->b, c->speed, c->brightness, us / 1000u);
+    int m = clampi(c->mode, 0, MODE_MAX - 1);
+    uint32_t v = lb_color(m, c->r, c->g, c->b, c->speed, c->brightness, us / 1000u);
     return (v >> 16) | (v & 0x00FF00u) | ((v & 0xFFu) << 16);
 }
 
@@ -248,6 +249,7 @@ static void draw_card(SDL_Renderer *ren, int x, int y, int w, int h, int active)
 }
 
 static void text_raw(SDL_Renderer *ren, int x, int y, int s, SDL_Color c, const char *str) {
+    if (!str) return;
     for (; *str; str++, x += 6 * s) {
         char ch = *str;
         if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
@@ -272,6 +274,7 @@ static void text(SDL_Renderer *ren, int x, int y, int s, SDL_Color c, const char
 }
 
 static void text_center(SDL_Renderer *ren, int cx, int y, int s, SDL_Color c, const char *str) {
+    if (!str) return;
     int x = cx - ((int)strlen(str) * 6 - 1) * s / 2;
     text(ren, x, y, s, c, str);
 }
@@ -296,23 +299,30 @@ static void palette_color(int x, int y, int *r, int *g, int *b) {
     }
 }
 
+/* Direct ARGB8888 texture upload (avoids SDL_Surface crash on PS4) */
 static SDL_Texture *build_palette_texture(SDL_Renderer *ren) {
-    SDL_Surface *s = SDL_CreateRGBSurface(0, PAL_W, PAL_H, 32, 0, 0, 0, 0);
-    if (!s) return NULL;
+    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
+                                         SDL_TEXTUREACCESS_STATIC, PAL_W, PAL_H);
+    if (!tex) return NULL;
+    uint32_t *pixels = (uint32_t *)malloc((size_t)PAL_W * (size_t)PAL_H * sizeof(uint32_t));
+    if (!pixels) {
+        SDL_DestroyTexture(tex);
+        return NULL;
+    }
     for (int y = 0; y < PAL_H; y++) {
-        uint32_t *line = (uint32_t *)((uint8_t *)s->pixels + y * s->pitch);
+        uint32_t *row = pixels + (size_t)y * (size_t)PAL_W;
         for (int x = 0; x < PAL_W; x++) {
             int r, g, b;
             palette_color(x, y, &r, &g, &b);
-            line[x] = SDL_MapRGB(s->format, (uint8_t)r, (uint8_t)g, (uint8_t)b);
+            row[x] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
         }
     }
-    SDL_Texture *tex = SDL_CreateTextureFromSurface(ren, s);
-    SDL_FreeSurface(s);
+    SDL_UpdateTexture(tex, NULL, pixels, PAL_W * (int)sizeof(uint32_t));
+    free(pixels);
     return tex;
 }
 static void draw_bar(SDL_Renderer *ren, int x, int y, int w, const char *label, int val, int lo, int hi, SDL_Color fillCol) {
-    char buf[48];
+    char buf[64];
     snprintf(buf, sizeof(buf), "%s: %d", label, val);
     text(ren, x, y - 34, 3, WHITE, buf);
     fill(ren, x, y, w, 26, CARD_ALT);
@@ -332,8 +342,12 @@ static void sync_hex_from_cfg(const Config *c) {
 }
 
 static void apply_hex_to_cfg(Config *c) {
-    char padded[7] = "000000";
-    for (int i = 0; i < g_hexLen && i < 6; i++) padded[i] = g_hexBuf[i];
+    char padded[8];
+    memset(padded, '0', 6);
+    padded[6] = '\0';
+    for (int i = 0; i < g_hexLen && i < 6; i++) {
+        padded[i] = g_hexBuf[i];
+    }
     unsigned int val = 0;
     if (sscanf(padded, "%6x", &val) == 1) {
         c->r = (int)((val >> 16) & 0xFFu);
@@ -373,10 +387,11 @@ static void draw_header_and_preview(SDL_Renderer *ren, const Config *c, uint32_t
     fill(ren, 1210, 248, 540, 64, led);
     frame_rect(ren, 1210, 248, 540, 64, 3, WHITE);
 
-    char hexStr[24], rgbStr[48], modeStr[64];
+    int safeMode = clampi(c->mode, 0, MODE_MAX - 1);
+    char hexStr[32], rgbStr[64], modeStr[64];
     snprintf(hexStr, sizeof(hexStr), "HEX: #%02X%02X%02X", c->r, c->g, c->b);
     snprintf(rgbStr, sizeof(rgbStr), "RGB: %d, %d, %d", c->r, c->g, c->b);
-    snprintf(modeStr, sizeof(modeStr), "ACTIVE: %s", MODE_NAMES[c->mode]);
+    snprintf(modeStr, sizeof(modeStr), "ACTIVE: %s", MODE_NAMES[safeMode]);
 
     text(ren, 1160, 385, 4, EMERALD, hexStr);
     text(ren, 1160, 440, 3, WHITE, rgbStr);
@@ -457,14 +472,19 @@ static void draw_hex_modal(SDL_Renderer *ren) {
     draw_card(ren, 520, 180, 880, 700, 1);
     text_center(ren, 960, 215, 4, EMERALD, "ENTER HEX COLOR CODE");
 
-    char disp[16];
-    snprintf(disp, sizeof(disp), "#%-6s", g_hexBuf);
-    for (int i = 1; i <= 6; i++) {
-        if (disp[i] == ' ') disp[i] = '_';
+    char disp[32];
+    disp[0] = '#';
+    for (int i = 0; i < 6; i++) {
+        disp[i + 1] = (i < g_hexLen) ? g_hexBuf[i] : '_';
     }
+    disp[7] = '\0';
 
-    char padded[7] = "000000";
-    for (int i = 0; i < g_hexLen && i < 6; i++) padded[i] = g_hexBuf[i];
+    char padded[8];
+    memset(padded, '0', 6);
+    padded[6] = '\0';
+    for (int i = 0; i < g_hexLen && i < 6; i++) {
+        padded[i] = g_hexBuf[i];
+    }
     unsigned int val = 0;
     sscanf(padded, "%6x", &val);
     SDL_Color prevCol = {(uint8_t)((val >> 16) & 0xFFu), (uint8_t)((val >> 8) & 0xFFu), (uint8_t)(val & 0xFFu), 255};
