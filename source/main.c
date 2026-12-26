@@ -19,21 +19,19 @@
 
 #define SCREEN_W 1920
 #define SCREEN_H 1080
-#define PAL_X 1100
-#define PAL_Y 190
-#define PAL_W 720
-#define PAL_H 360
+
+#define PAL_X 100
+#define PAL_Y 215
+#define PAL_W 960
+#define PAL_H 490
+
+#include "lb_effects.h"
 
 enum {
-    MODE_OFF = 0,
-    MODE_SOLID,
-    MODE_RAINBOW,
-    MODE_WAVE_RAINBOW,
-    MODE_PRISM_SHIFT,
-    MODE_BREATHING,
-    MODE_PULSE,
-    MODE_POLICE,
-    MODE_MAX
+    TAB_PALETTE = 0,
+    TAB_EFFECTS,
+    TAB_PRESETS,
+    TAB_COUNT
 };
 
 typedef struct {
@@ -82,6 +80,7 @@ static const Glyph FONT[] = {
     {'X', {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}},
     {'Y', {0x11, 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04}},
     {'Z', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F}},
+    {'#', {0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A}},
     {':', {0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00}},
     {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}},
     {'+', {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00}},
@@ -92,32 +91,55 @@ static const Glyph FONT[] = {
     {'<', {0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02}},
     {'>', {0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08}},
     {'%', {0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03}},
-    {'.', {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C}}
+    {'.', {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C}},
+    {'_', {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F}}
 };
 
-static const SDL_Color CYAN = {0, 240, 255, 255};
-static const SDL_Color PURPLE = {138, 43, 226, 255};
-static const SDL_Color WHITE = {235, 240, 255, 255};
-static const SDL_Color GREY = {130, 140, 170, 255};
-static const SDL_Color PANEL = {18, 21, 36, 255};
+static const SDL_Color BG_DARK    = {10, 13, 18, 255};
+static const SDL_Color CARD_BG    = {18, 23, 33, 255};
+static const SDL_Color CARD_ALT   = {25, 32, 46, 255};
+static const SDL_Color BORDER_DIM = {42, 52, 74, 255};
+static const SDL_Color EMERALD    = {0, 230, 118, 255};
+static const SDL_Color EMERALD_DK = {0, 120, 62, 255};
+static const SDL_Color CYAN       = {0, 229, 255, 255};
+static const SDL_Color WHITE      = {240, 244, 252, 255};
+static const SDL_Color GREY       = {140, 152, 178, 255};
+static const SDL_Color SHADOW     = {4, 6, 9, 255};
 
-static const char *MODE_NAMES[8] = {
-    "NEURAL SOLID", "CYBER RAINBOW", "WAVE RAINBOW", "PRISM SHIFT",
-    "AI BREATHING", "QUANTUM PULSE", "POLICE STROBE", "OFFLINE"
+static const char *TAB_NAMES[TAB_COUNT] = {
+    "1. PALETTE + HEX",
+    "2. EFFECTS STUDIO",
+    "3. COLOR PRESETS"
 };
-static const int MODE_VALUES[8] = {
-    MODE_SOLID, MODE_RAINBOW, MODE_WAVE_RAINBOW, MODE_PRISM_SHIFT,
-    MODE_BREATHING, MODE_PULSE, MODE_POLICE, MODE_OFF
+
+static const char *MODE_NAMES[MODE_MAX] = {
+    "STATIC COLOR", "CYBER RAINBOW", "SMOOTH CYCLE", "WAVE RAINBOW", "PRISM SHIFT", "FAST STROBE",
+    "BREATHING", "HEARTBEAT", "POLICE FLASH", "CYBERPUNK", "MATRIX RAIN", "FIRE EMBER",
+    "OCEAN BREEZE", "AURORA", "PLASMA GLOW", "TOXIC LIME", "PRESET FADE", "SYSTEM OFF"
 };
 
-static const char *PRESET_NAMES[6] = {"CYBER CYAN", "NEON VIOLET", "PLASMA PINK", "MATRIX GREEN", "SOLAR AMBER", "PURE CORE"};
-static const uint8_t PRESETS[6][3] = {{0, 240, 255}, {138, 43, 226}, {255, 20, 147}, {0, 255, 65}, {255, 160, 0}, {255, 255, 255}};
+#define PRESET_TOTAL 18
+static const char *PRESET_NAMES[PRESET_TOTAL] = {
+    "LBS EMERALD", "CYBER CYAN", "ELECTRIC BLUE", "NEON VIOLET", "PLASMA PINK", "CRIMSON RED",
+    "SOLAR ORANGE", "CYBER GOLD", "TOXIC LIME", "MINT WAVE", "DEEP INDIGO", "HOT MAGENTA",
+    "CORAL GLOW", "ARCTIC ICE", "ROYAL PURPLE", "AMBER FLAME", "TURQUOISE", "PURE WHITE"
+};
 
-static Config g_cfg = { MODE_SOLID, 0, 240, 255, 5, 100 };
+static const uint8_t PRESETS[PRESET_TOTAL][3] = {
+    {0, 230, 118},   {0, 229, 255},   {31, 81, 255},   {138, 43, 226},  {255, 20, 147},  {220, 20, 60},
+    {255, 94, 19},   {255, 190, 0},   {118, 255, 3},   {0, 255, 170},   {63, 81, 181},   {255, 0, 170},
+    {255, 110, 90},  {160, 240, 255}, {157, 0, 255},   {255, 140, 0},   {0, 188, 212},   {255, 255, 255}
+};
+
+static Config g_cfg = { MODE_STATIC, 0, 230, 118, 5, 100 };
 static uint32_t g_color;
 static OrbisPthreadMutex g_mutex;
 static int g_running = 1;
 static int32_t g_pad = -1;
+
+static int g_hexModal = 0;
+static char g_hexBuf[8] = "00E676";
+static int g_hexLen = 6;
 static int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -128,10 +150,10 @@ static void config_load(void) {
     char line[64];
     while (fgets(line, sizeof(line), f)) {
         int v;
-        if (sscanf(line, "mode=%d", &v) == 1) g_cfg.mode = clampi(v, MODE_OFF, MODE_MAX - 1);
-        else if (sscanf(line, "r=%d", &v) == 1) g_cfg.r = clampi(v, 0, 255);
-        else if (sscanf(line, "g=%d", &v) == 1) g_cfg.g = clampi(v, 0, 255);
-        else if (sscanf(line, "b=%d", &v) == 1) g_cfg.b = clampi(v, 0, 255);
+        if (sscanf(line, "mode=%d", &v) == 1) g_cfg.mode = clampi(v, 0, MODE_MAX - 1);
+        else if (sscanf(line, "r=%d", &v) == 1 || sscanf(line, "red=%d", &v) == 1) g_cfg.r = clampi(v, 0, 255);
+        else if (sscanf(line, "g=%d", &v) == 1 || sscanf(line, "green=%d", &v) == 1) g_cfg.g = clampi(v, 0, 255);
+        else if (sscanf(line, "b=%d", &v) == 1 || sscanf(line, "blue=%d", &v) == 1) g_cfg.b = clampi(v, 0, 255);
         else if (sscanf(line, "speed=%d", &v) == 1) g_cfg.speed = clampi(v, 1, 10);
         else if (sscanf(line, "brightness=%d", &v) == 1) g_cfg.brightness = clampi(v, 5, 100);
     }
@@ -171,53 +193,8 @@ static void hue_to_rgb(int hue, int *r, int *g, int *b) {
 }
 
 static uint32_t effect_color(const Config *c, uint64_t us) {
-    if (c->mode == MODE_OFF) return 0;
-    int r = c->r, g = c->g, b = c->b;
-    double sec = (double)us / 1000000.0;
-    double spd = 0.45 + (double)c->speed * 0.35;
-    double mult = 1.0;
-
-    if (c->mode == MODE_RAINBOW) {
-        int hue = (int)fmod(sec * spd * 320.0, 1536.0);
-        hue_to_rgb(hue, &r, &g, &b);
-    } else if (c->mode == MODE_WAVE_RAINBOW) {
-        double phase = sec * spd * 1.4;
-        int hue = (int)fmod(phase * 512.0 + sin(phase * 3.14159) * 180.0, 1536.0);
-        hue_to_rgb(hue, &r, &g, &b);
-        mult = 0.25 + 0.75 * ((sin(phase * 6.28318) + 1.0) * 0.5);
-    } else if (c->mode == MODE_PRISM_SHIFT) {
-        int step = (int)(sec * spd * 3.2) % 6;
-        hue_to_rgb(step * 256, &r, &g, &b);
-    } else if (c->mode == MODE_BREATHING) {
-        double wave = (sin(sec * spd * 2.4) + 1.0) * 0.5;
-        mult = 0.08 + 0.92 * (wave * wave);
-    } else if (c->mode == MODE_PULSE) {
-        double cyc = fmod(sec * spd * 0.9, 1.0);
-        if (cyc < 0.16) {
-            mult = 0.10 + 0.90 * sin((cyc / 0.16) * 3.14159);
-        } else if (cyc >= 0.24 && cyc < 0.40) {
-            mult = 0.10 + 0.90 * sin(((cyc - 0.24) / 0.16) * 3.14159);
-        } else {
-            mult = 0.08;
-        }
-    } else if (c->mode == MODE_POLICE) {
-        int flash = (int)(sec * spd * 7.0) % 4;
-        if (flash == 0) { r = 255; g = 0; b = 0; }
-        else if (flash == 2) { r = 0; g = 40; b = 255; }
-        else { r = 10; g = 0; b = 20; }
-    }
-
-    double bright = ((double)c->brightness / 100.0) * mult;
-    r = clampi((int)(r * bright), 0, 255);
-    g = clampi((int)(g * bright), 0, 255);
-    b = clampi((int)(b * bright), 0, 255);
-
-    if (r + g + b < 15) {
-        if (c->r >= c->g && c->r >= c->b) r = 12;
-        else if (c->g >= c->r && c->g >= c->b) g = 12;
-        else b = 12;
-    }
-    return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16);
+    uint32_t v = lb_color(c->mode, c->r, c->g, c->b, c->speed, c->brightness, us / 1000u);
+    return (v >> 16) | (v & 0x00FF00u) | ((v & 0xFFu) << 16);
 }
 
 static void *led_thread(void *arg) {
@@ -246,10 +223,11 @@ static void *led_thread(void *arg) {
                 scePadSetLightBar(g_pad, &color);
             }
         }
-        sceKernelUsleep(4000);
+        sceKernelUsleep(16000);
     }
     return NULL;
 }
+
 static void fill(SDL_Renderer *ren, int x, int y, int w, int h, SDL_Color c) {
     SDL_Rect rc = {x, y, w, h};
     SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
@@ -263,13 +241,23 @@ static void frame_rect(SDL_Renderer *ren, int x, int y, int w, int h, int t, SDL
     fill(ren, x + w - t, y + t, t, h - 2 * t, c);
 }
 
-static void text(SDL_Renderer *ren, int x, int y, int s, SDL_Color c, const char *str) {
+static void draw_card(SDL_Renderer *ren, int x, int y, int w, int h, int active) {
+    fill(ren, x + 4, y + 4, w, h, SHADOW);
+    fill(ren, x, y, w, h, active ? CARD_ALT : CARD_BG);
+    frame_rect(ren, x, y, w, h, active ? 3 : 2, active ? EMERALD : BORDER_DIM);
+}
+
+static void text_raw(SDL_Renderer *ren, int x, int y, int s, SDL_Color c, const char *str) {
     for (; *str; str++, x += 6 * s) {
+        char ch = *str;
+        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
         for (size_t i = 0; i < sizeof(FONT) / sizeof(FONT[0]); i++) {
-            if (FONT[i].ch != *str) continue;
+            if (FONT[i].ch != ch) continue;
             for (int row = 0; row < 7; row++) {
                 for (int col = 0; col < 5; col++) {
-                    if (FONT[i].row[row] & (0x10 >> col)) fill(ren, x + col * s, y + row * s, s, s, c);
+                    if (FONT[i].row[row] & (0x10 >> col)) {
+                        fill(ren, x + col * s, y + row * s, s, s, c);
+                    }
                 }
             }
             break;
@@ -277,8 +265,15 @@ static void text(SDL_Renderer *ren, int x, int y, int s, SDL_Color c, const char
     }
 }
 
+static void text(SDL_Renderer *ren, int x, int y, int s, SDL_Color c, const char *str) {
+    int off = s >= 4 ? 3 : 2;
+    text_raw(ren, x + off, y + off, s, SHADOW, str);
+    text_raw(ren, x, y, s, c, str);
+}
+
 static void text_center(SDL_Renderer *ren, int cx, int y, int s, SDL_Color c, const char *str) {
-    text(ren, cx - ((int)strlen(str) * 6 - 1) * s / 2, y, s, c, str);
+    int x = cx - ((int)strlen(str) * 6 - 1) * s / 2;
+    text(ren, x, y, s, c, str);
 }
 
 static int inside(int px, int py, int x, int y, int w, int h) {
@@ -287,10 +282,18 @@ static int inside(int px, int py, int x, int y, int w, int h) {
 
 static void palette_color(int x, int y, int *r, int *g, int *b) {
     hue_to_rgb(x * 1536 / PAL_W, r, g, b);
-    int sat = 255 - y * 255 / (PAL_H - 1);
-    *r = 255 - (255 - *r) * sat / 255;
-    *g = 255 - (255 - *g) * sat / 255;
-    *b = 255 - (255 - *b) * sat / 255;
+    int mid = PAL_H / 2;
+    if (y < mid) {
+        int sat = y * 255 / mid;
+        *r = 255 - (255 - *r) * sat / 255;
+        *g = 255 - (255 - *g) * sat / 255;
+        *b = 255 - (255 - *b) * sat / 255;
+    } else {
+        int val = 255 - (y - mid) * 215 / (PAL_H - mid);
+        *r = *r * val / 255;
+        *g = *g * val / 255;
+        *b = *b * val / 255;
+    }
 }
 
 static SDL_Texture *build_palette_texture(SDL_Renderer *ren) {
@@ -308,128 +311,313 @@ static SDL_Texture *build_palette_texture(SDL_Renderer *ren) {
     SDL_FreeSurface(s);
     return tex;
 }
-
-static void draw_slider(SDL_Renderer *ren, int y, const char *name, int value, int lo, int hi, const char *unit) {
+static void draw_bar(SDL_Renderer *ren, int x, int y, int w, const char *label, int val, int lo, int hi, SDL_Color fillCol) {
     char buf[48];
-    snprintf(buf, sizeof(buf), "%s: %d%s", name, value, unit);
-    text(ren, 100, y - 36, 3, WHITE, buf);
-    fill(ren, 100, y, 800, 24, PANEL);
-    int w = (value - lo) * 800 / (hi - lo);
-    fill(ren, 100, y, w, 24, PURPLE);
-    fill(ren, 100 + w - 8, y - 7, 16, 38, CYAN);
+    snprintf(buf, sizeof(buf), "%s: %d", label, val);
+    text(ren, x, y - 34, 3, WHITE, buf);
+    fill(ren, x, y, w, 26, CARD_ALT);
+    frame_rect(ren, x, y, w, 26, 2, BORDER_DIM);
+    int fw = (val - lo) * w / (hi - lo);
+    if (fw > 0) fill(ren, x, y, fw, 26, fillCol);
+    fill(ren, x + fw - 7, y - 6, 14, 38, WHITE);
 }
 
-static void draw_ui(SDL_Renderer *ren, SDL_Texture *pal_tex, const Config *c, uint32_t color, int saved, int failed) {
-    SDL_Color bg = {10, 12, 20, 255};
-    fill(ren, 0, 0, SCREEN_W, SCREEN_H, bg);
-    fill(ren, 0, 100, SCREEN_W, 3, CYAN);
-    fill(ren, 0, 106, SCREEN_W, 2, PURPLE);
-    fill(ren, 0, 940, SCREEN_W, 2, PURPLE);
-    text_center(ren, SCREEN_W / 2, 32, 7, CYAN, "LIGHTBAR STUDIO (SHCRYPTA)");
-    text(ren, 100, 136, 3, GREY, "LIVE LIGHTBAR PREVIEW");
-    text(ren, PAL_X, 136, 3, GREY, "SPECTRUM MATRIX");
-    text(ren, PAL_X, 590, 3, GREY, "QUICK COLOR PRESETS");
-    text(ren, 100, 960, 2, GREY, "L3 / D-PAD: MOVE   X: CLICK   O: SAVE + EXIT");
+static int is_color_ignored_mode(int m) {
+    return m != MODE_STATIC && m != MODE_BREATHING && m != MODE_HEARTBEAT;
+}
+
+static void sync_hex_from_cfg(const Config *c) {
+    snprintf(g_hexBuf, sizeof(g_hexBuf), "%02X%02X%02X", c->r, c->g, c->b);
+    g_hexLen = 6;
+}
+
+static void apply_hex_to_cfg(Config *c) {
+    char padded[7] = "000000";
+    for (int i = 0; i < g_hexLen && i < 6; i++) padded[i] = g_hexBuf[i];
+    unsigned int val = 0;
+    if (sscanf(padded, "%6x", &val) == 1) {
+        c->r = (int)((val >> 16) & 0xFFu);
+        c->g = (int)((val >> 8) & 0xFFu);
+        c->b = (int)(val & 0xFFu);
+        if (is_color_ignored_mode(c->mode)) c->mode = MODE_STATIC;
+    }
+}
+
+static void draw_header_and_preview(SDL_Renderer *ren, const Config *c, uint32_t color, int tab, int saved, int failed) {
+    fill(ren, 0, 0, SCREEN_W, SCREEN_H, BG_DARK);
+
+    fill(ren, 0, 0, SCREEN_W, 96, CARD_BG);
+    fill(ren, 0, 96, SCREEN_W, 3, EMERALD);
+    text(ren, 60, 28, 5, EMERALD, "LBS");
+    text(ren, 175, 32, 4, WHITE, "LIGHTBAR STUDIO");
+
+    for (int i = 0; i < TAB_COUNT; i++) {
+        int tx = 650 + i * 330;
+        int on = (tab == i);
+        fill(ren, tx, 18, 310, 62, on ? EMERALD_DK : CARD_ALT);
+        frame_rect(ren, tx, 18, 310, 62, on ? 3 : 2, on ? EMERALD : BORDER_DIM);
+        text_center(ren, tx + 155, 39, 3, on ? WHITE : GREY, TAB_NAMES[i]);
+    }
+    text(ren, 1665, 38, 3, EMERALD, "[R1 / R2]");
+
+    draw_card(ren, 1120, 130, 720, 780, 0);
+    text(ren, 1160, 160, 3, GREY, "LIVE DUALSHOCK 4 PREVIEW");
 
     SDL_Color led = {(uint8_t)color, (uint8_t)(color >> 8), (uint8_t)(color >> 16), 255};
-    if (c->mode == MODE_OFF) led = PANEL;
-    SDL_Color glow = { (uint8_t)(led.r / 3), (uint8_t)(led.g / 3), (uint8_t)(led.b / 3), 255 };
-    fill(ren, 90, 168, 820, 88, glow);
-    fill(ren, 100, 176, 800, 72, led);
+    if (c->mode == MODE_OFF) led = CARD_ALT;
+    SDL_Color glow1 = {(uint8_t)(led.r / 4), (uint8_t)(led.g / 4), (uint8_t)(led.b / 4), 255};
+    SDL_Color glow2 = {(uint8_t)(led.r / 2), (uint8_t)(led.g / 2), (uint8_t)(led.b / 2), 255};
 
-    for (int i = 0; i < 8; i++) {
-        int x = 100 + (i % 2) * 410;
-        int y = 278 + (i / 2) * 84;
-        int on = c->mode == MODE_VALUES[i];
-        fill(ren, x, y, 390, 68, PANEL);
-        frame_rect(ren, x, y, 390, 68, on ? 5 : 2, on ? CYAN : PURPLE);
-        text_center(ren, x + 195, y + 23, 3, on ? CYAN : WHITE, MODE_NAMES[i]);
-    }
+    fill(ren, 1165, 215, 630, 130, glow1);
+    fill(ren, 1185, 230, 590, 100, glow2);
+    fill(ren, 1210, 248, 540, 64, led);
+    frame_rect(ren, 1210, 248, 540, 64, 3, WHITE);
 
-    draw_slider(ren, 675, "SPEED", c->speed, 1, 10, "");
-    draw_slider(ren, 795, "BRIGHTNESS", c->brightness, 5, 100, "%");
+    char hexStr[24], rgbStr[48], modeStr[64];
+    snprintf(hexStr, sizeof(hexStr), "HEX: #%02X%02X%02X", c->r, c->g, c->b);
+    snprintf(rgbStr, sizeof(rgbStr), "RGB: %d, %d, %d", c->r, c->g, c->b);
+    snprintf(modeStr, sizeof(modeStr), "ACTIVE: %s", MODE_NAMES[c->mode]);
+
+    text(ren, 1160, 385, 4, EMERALD, hexStr);
+    text(ren, 1160, 440, 3, WHITE, rgbStr);
+    text(ren, 1160, 490, 3, CYAN, modeStr);
+
+    draw_bar(ren, 1160, 595, 640, "EFFECT SPEED", c->speed, 1, 10, EMERALD);
+    draw_bar(ren, 1160, 705, 640, "BRIGHTNESS (%)", c->brightness, 5, 100, CYAN);
+
+    draw_card(ren, 1160, 780, 305, 95, 0);
+    text_center(ren, 1312, 816, 3, EMERALD, "HEX CODE [SQUARE]");
+
+    fill(ren, 1495, 780, 305, 95, EMERALD_DK);
+    frame_rect(ren, 1495, 780, 305, 95, 3, EMERALD);
+    text_center(ren, 1647, 816, 3, WHITE, "SAVE + SYNC [X]");
+
+    fill(ren, 0, 945, SCREEN_W, 135, CARD_BG);
+    fill(ren, 0, 945, SCREEN_W, 2, BORDER_DIM);
+    const char *status = failed ? "ERROR: COULD NOT SAVE CONFIG!" :
+        (saved ? "SAVED TO GOLDHEN! ZERO-FLICKER PLUGIN SYNCED" : "R1/R2: SWITCH TAB   SQUARE: HEX INPUT   X: SELECT   O: SAVE & EXIT");
+    text(ren, 80, 995, 3, saved ? EMERALD : GREY, status);
+}
+
+static void draw_tab_palette(SDL_Renderer *ren, SDL_Texture *pal_tex, const Config *c) {
+    draw_card(ren, 70, 130, 1020, 780, 0);
+    text(ren, 100, 160, 3, GREY, "FULL SPECTRUM PALETTE (CLICK OR DRAG)");
 
     if (pal_tex) {
-        SDL_Rect dst = { PAL_X, PAL_Y, PAL_W, PAL_H };
+        SDL_Rect dst = {PAL_X, PAL_Y, PAL_W, PAL_H};
         SDL_RenderCopy(ren, pal_tex, NULL, &dst);
     }
+    frame_rect(ren, PAL_X - 3, PAL_Y - 3, PAL_W + 6, PAL_H + 6, 3, EMERALD);
 
-    int max = c->r > c->g ? (c->r > c->b ? c->r : c->b) : (c->g > c->b ? c->g : c->b);
-    int min = c->r < c->g ? (c->r < c->b ? c->r : c->b) : (c->g < c->b ? c->g : c->b);
-    int d = max - min, hue = 0;
-    if (d > 0) {
-        if (max == c->r) hue = (c->g - c->b) * 256 / d;
-        else if (max == c->g) hue = 512 + (c->b - c->r) * 256 / d;
-        else hue = 1024 + (c->r - c->g) * 256 / d;
-        if (hue < 0) hue += 1536;
+    SDL_Color rCol = {255, 65, 85, 255};
+    SDL_Color gCol = {0, 230, 118, 255};
+    SDL_Color bCol = {40, 140, 255, 255};
+    draw_bar(ren, 100, 765, 300, "RED", c->r, 0, 255, rCol);
+    draw_bar(ren, 430, 765, 300, "GREEN", c->g, 0, 255, gCol);
+    draw_bar(ren, 760, 765, 300, "BLUE", c->b, 0, 255, bCol);
+
+    text(ren, 100, 845, 3, EMERALD, "TIP: PRESS SQUARE ANYWHERE TO TYPE A #HEX COLOR CODE");
+}
+
+static void draw_tab_effects(SDL_Renderer *ren, const Config *c) {
+    draw_card(ren, 70, 130, 1020, 780, 0);
+    text(ren, 100, 160, 3, GREY, "SELECT LIGHTING EFFECT (18 MODES)");
+
+    for (int i = 0; i < MODE_MAX; i++) {
+        int col = i % 3;
+        int row = i / 3;
+        int x = 100 + col * 325;
+        int y = 215 + row * 110;
+        int on = (c->mode == i);
+        draw_card(ren, x, y, 305, 92, on);
+        if (on) fill(ren, x, y, 10, 92, EMERALD);
+        text_center(ren, x + 155, y + 36, 3, on ? EMERALD : WHITE, MODE_NAMES[i]);
     }
-    int sat = max ? d * 255 / max : 0;
-    int mx = PAL_X + clampi(hue * PAL_W / 1536, 0, PAL_W - 1);
-    int my = PAL_Y + (255 - sat) * (PAL_H - 1) / 255;
-    SDL_Color black = {0, 0, 0, 255};
-    frame_rect(ren, mx - 11, my - 11, 23, 23, 3, black);
-    fill(ren, mx - 18, my - 1, 37, 3, black);
-    fill(ren, mx - 1, my - 18, 3, 37, black);
-    frame_rect(ren, PAL_X - 3, PAL_Y - 3, PAL_W + 6, PAL_H + 6, 3, CYAN);
+}
 
-    for (int i = 0; i < 6; i++) {
-        int x = PAL_X + (i % 3) * 245, y = 635 + (i / 3) * 100;
-        SDL_Color p = {PRESETS[i][0], PRESETS[i][1], PRESETS[i][2], 255};
-        fill(ren, x, y, 230, 80, PANEL);
-        fill(ren, x + 10, y + 10, 210, 36, p);
-        frame_rect(ren, x, y, 230, 80, 2, PURPLE);
-        text_center(ren, x + 115, y + 56, 2, WHITE, PRESET_NAMES[i]);
+static void draw_tab_presets(SDL_Renderer *ren, const Config *c) {
+    draw_card(ren, 70, 130, 1020, 780, 0);
+    text(ren, 100, 160, 3, GREY, "CURATED COLOR PRESETS (18 SWATCHES)");
+
+    for (int i = 0; i < PRESET_TOTAL; i++) {
+        int col = i % 3;
+        int row = i / 3;
+        int x = 100 + col * 325;
+        int y = 215 + row * 110;
+        int match = (c->r == PRESETS[i][0] && c->g == PRESETS[i][1] && c->b == PRESETS[i][2]);
+        draw_card(ren, x, y, 305, 92, match);
+        SDL_Color sw = {PRESETS[i][0], PRESETS[i][1], PRESETS[i][2], 255};
+        fill(ren, x + 14, y + 16, 60, 60, sw);
+        frame_rect(ren, x + 14, y + 16, 60, 60, 2, WHITE);
+        text(ren, x + 88, y + 36, 2, match ? EMERALD : WHITE, PRESET_NAMES[i]);
+    }
+}
+
+static void draw_hex_modal(SDL_Renderer *ren) {
+    draw_card(ren, 520, 180, 880, 700, 1);
+    text_center(ren, 960, 215, 4, EMERALD, "ENTER HEX COLOR CODE");
+
+    char disp[16];
+    snprintf(disp, sizeof(disp), "#%-6s", g_hexBuf);
+    for (int i = 1; i <= 6; i++) {
+        if (disp[i] == ' ') disp[i] = '_';
     }
 
-    char buf[48];
-    snprintf(buf, sizeof(buf), "R: %d . G: %d . B: %d", c->r, c->g, c->b);
-    text(ren, PAL_X, 870, 4, WHITE, buf);
+    char padded[7] = "000000";
+    for (int i = 0; i < g_hexLen && i < 6; i++) padded[i] = g_hexBuf[i];
+    unsigned int val = 0;
+    sscanf(padded, "%6x", &val);
+    SDL_Color prevCol = {(uint8_t)((val >> 16) & 0xFFu), (uint8_t)((val >> 8) & 0xFFu), (uint8_t)(val & 0xFFu), 255};
 
-    const char *status = failed ? "SAVE FAILED!" :
-        (saved ? "SAVED! READY FOR GAMES (CIRCLE TO EXIT)" : "PRESS SAVE + SYNC TO APPLY IN GAMES");
-    text(ren, 100, 1005, 3, saved ? CYAN : WHITE, status);
-    fill(ren, 1380, 965, 440, 90, PURPLE);
-    frame_rect(ren, 1380, 965, 440, 90, 4, CYAN);
-    text_center(ren, 1600, 996, 4, WHITE, "SAVE + SYNC (X)");
+    fill(ren, 580, 280, 460, 84, CARD_BG);
+    frame_rect(ren, 580, 280, 460, 84, 3, CYAN);
+    text_center(ren, 810, 305, 5, WHITE, disp);
+
+    fill(ren, 1070, 280, 270, 84, prevCol);
+    frame_rect(ren, 1070, 280, 270, 84, 3, WHITE);
+
+    static const char *KEYS[16] = {
+        "0", "1", "2", "3",
+        "4", "5", "6", "7",
+        "8", "9", "A", "B",
+        "C", "D", "E", "F"
+    };
+    for (int i = 0; i < 16; i++) {
+        int kx = 580 + (i % 4) * 195;
+        int ky = 395 + (i / 4) * 90;
+        draw_card(ren, kx, ky, 175, 74, 0);
+        text_center(ren, kx + 87, ky + 24, 4, WHITE, KEYS[i]);
+    }
+
+    draw_card(ren, 580, 765, 240, 80, 0);
+    text_center(ren, 700, 793, 3, CYAN, "BACKSPACE");
+
+    fill(ren, 840, 765, 250, 80, EMERALD_DK);
+    frame_rect(ren, 840, 765, 250, 80, 3, EMERALD);
+    text_center(ren, 965, 793, 3, WHITE, "APPLY [X]");
+
+    draw_card(ren, 1110, 765, 230, 80, 0);
+    text_center(ren, 1225, 793, 3, GREY, "CANCEL [O]");
 }
 static void draw_cursor(SDL_Renderer *ren, int x, int y, int pressed) {
-    int s = pressed ? 9 : 14;
-    frame_rect(ren, x - s, y - s, 2 * s + 1, 2 * s + 1, 3, CYAN);
+    int s = pressed ? 10 : 15;
+    frame_rect(ren, x - s - 1, y - s - 1, 2 * s + 3, 2 * s + 3, 2, SHADOW);
+    frame_rect(ren, x - s, y - s, 2 * s + 1, 2 * s + 1, 3, EMERALD);
     fill(ren, x - 2, y - 2, 5, 5, WHITE);
 }
 
-static int is_rainbow_or_off(int m) {
-    return m == MODE_OFF || m == MODE_RAINBOW || m == MODE_WAVE_RAINBOW || m == MODE_PRISM_SHIFT || m == MODE_POLICE;
-}
-
-static int click(Config *c, int x, int y) {
-    for (int i = 0; i < 8; i++) {
-        int bx = 100 + (i % 2) * 410;
-        int by = 278 + (i / 2) * 84;
-        if (inside(x, y, bx, by, 390, 68)) c->mode = MODE_VALUES[i];
-    }
-    for (int i = 0; i < 6; i++) {
-        if (inside(x, y, PAL_X + (i % 3) * 245, 635 + (i / 3) * 100, 230, 80)) {
-            c->r = PRESETS[i][0];
-            c->g = PRESETS[i][1];
-            c->b = PRESETS[i][2];
-            if (is_rainbow_or_off(c->mode)) c->mode = MODE_SOLID;
+static void handle_hex_modal_click(Config *c, int x, int y, int *saved, int *failed) {
+    static const char CHARS[16] = {
+        '0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F'
+    };
+    for (int i = 0; i < 16; i++) {
+        int kx = 580 + (i % 4) * 195;
+        int ky = 395 + (i / 4) * 90;
+        if (inside(x, y, kx, ky, 175, 74)) {
+            if (g_hexLen >= 6) {
+                g_hexLen = 0;
+                memset(g_hexBuf, 0, sizeof(g_hexBuf));
+            }
+            g_hexBuf[g_hexLen++] = CHARS[i];
+            g_hexBuf[g_hexLen] = '\0';
+            return;
         }
     }
-    if (inside(x, y, 80, 660, 840, 56)) return 1;
-    if (inside(x, y, 80, 780, 840, 56)) return 2;
-    if (inside(x, y, PAL_X, PAL_Y, PAL_W, PAL_H)) {
-        if (is_rainbow_or_off(c->mode)) c->mode = MODE_SOLID;
-        return 3;
+    if (inside(x, y, 580, 765, 240, 80)) {
+        if (g_hexLen > 0) g_hexBuf[--g_hexLen] = '\0';
+        return;
+    }
+    if (inside(x, y, 840, 765, 250, 80)) {
+        apply_hex_to_cfg(c);
+        *saved = config_save(c);
+        *failed = !(*saved);
+        g_hexModal = 0;
+        return;
+    }
+    if (inside(x, y, 1110, 765, 230, 80)) {
+        g_hexModal = 0;
+    }
+}
+
+static int handle_click(Config *c, int *tab, int x, int y, int *saved, int *failed) {
+    for (int i = 0; i < TAB_COUNT; i++) {
+        if (inside(x, y, 650 + i * 330, 18, 310, 62)) {
+            *tab = i;
+            return 0;
+        }
+    }
+
+    if (inside(x, y, 1150, 580, 660, 56)) return 1;
+    if (inside(x, y, 1150, 690, 660, 56)) return 2;
+    if (inside(x, y, 1160, 780, 305, 95)) {
+        sync_hex_from_cfg(c);
+        g_hexModal = 1;
+        return 0;
+    }
+    if (inside(x, y, 1495, 780, 305, 95)) {
+        *saved = config_save(c);
+        *failed = !(*saved);
+        return 0;
+    }
+
+    if (*tab == TAB_PALETTE) {
+        if (inside(x, y, PAL_X, PAL_Y, PAL_W, PAL_H)) {
+            if (is_color_ignored_mode(c->mode)) c->mode = MODE_STATIC;
+            return 3;
+        }
+        if (inside(x, y, 95, 750, 310, 56)) {
+            if (is_color_ignored_mode(c->mode)) c->mode = MODE_STATIC;
+            return 4;
+        }
+        if (inside(x, y, 425, 750, 310, 56)) {
+            if (is_color_ignored_mode(c->mode)) c->mode = MODE_STATIC;
+            return 5;
+        }
+        if (inside(x, y, 755, 750, 310, 56)) {
+            if (is_color_ignored_mode(c->mode)) c->mode = MODE_STATIC;
+            return 6;
+        }
+    } else if (*tab == TAB_EFFECTS) {
+        for (int i = 0; i < MODE_MAX; i++) {
+            int cx = 100 + (i % 3) * 325;
+            int cy = 215 + (i / 3) * 110;
+            if (inside(x, y, cx, cy, 305, 92)) {
+                c->mode = i;
+                return 0;
+            }
+        }
+    } else if (*tab == TAB_PRESETS) {
+        for (int i = 0; i < PRESET_TOTAL; i++) {
+            int cx = 100 + (i % 3) * 325;
+            int cy = 215 + (i / 3) * 110;
+            if (inside(x, y, cx, cy, 305, 92)) {
+                c->r = PRESETS[i][0];
+                c->g = PRESETS[i][1];
+                c->b = PRESETS[i][2];
+                if (is_color_ignored_mode(c->mode)) c->mode = MODE_STATIC;
+                return 0;
+            }
+        }
     }
     return 0;
 }
 
 static void apply_drag(Config *c, int drag, int x, int y) {
-    int px = clampi(x - 100, 0, 800);
-    if (drag == 1) c->speed = 1 + (px * 9 + 400) / 800;
-    if (drag == 2) c->brightness = 5 + (px * 95 + 400) / 800;
-    if (drag == 3) palette_color(clampi(x - PAL_X, 0, PAL_W - 1), clampi(y - PAL_Y, 0, PAL_H - 1), &c->r, &c->g, &c->b);
+    if (drag == 1) {
+        int px = clampi(x - 1160, 0, 640);
+        c->speed = 1 + (px * 9 + 320) / 640;
+    } else if (drag == 2) {
+        int px = clampi(x - 1160, 0, 640);
+        c->brightness = 5 + (px * 95 + 320) / 640;
+    } else if (drag == 3) {
+        palette_color(clampi(x - PAL_X, 0, PAL_W - 1), clampi(y - PAL_Y, 0, PAL_H - 1), &c->r, &c->g, &c->b);
+    } else if (drag == 4) {
+        c->r = clampi((x - 100) * 255 / 300, 0, 255);
+    } else if (drag == 5) {
+        c->g = clampi((x - 430) * 255 / 300, 0, 255);
+    } else if (drag == 6) {
+        c->b = clampi((x - 760) * 255 / 300, 0, 255);
+    }
 }
 
 static float stick_axis(int raw) {
@@ -438,7 +626,7 @@ static float stick_axis(int raw) {
     if (a <= 22) return 0.0f;
     float t = (float)(a - 22) / 105.0f;
     if (t > 1.0f) t = 1.0f;
-    float speed = 3.0f + 22.0f * t * t;
+    float speed = 4.0f + 24.0f * t * t;
     return v < 0 ? -speed : speed;
 }
 
@@ -448,6 +636,7 @@ int main(void) {
     mkdir(DATA_DIR, 0777);
     lock_write(0);
     config_load();
+    sync_hex_from_cfg(&g_cfg);
 
     int32_t user = -1;
     sceUserServiceInitialize(NULL);
@@ -474,7 +663,8 @@ int main(void) {
     int threaded = scePthreadCreate(&thread, NULL, led_thread, NULL, "lb_led") == 0;
 
     Config c = g_cfg;
-    float cx = SCREEN_W / 2.0f, cy = SCREEN_H / 2.0f;
+    int tab = TAB_PALETTE;
+    float cx = 580.0f, cy = 460.0f;
     uint32_t prev = 0xFFFFFFFFu;
     int drag = 0, saved = 0, failed = 0, hold = 0;
     unsigned long frames = 0;
@@ -498,8 +688,8 @@ int main(void) {
             uint32_t dpad = now & (ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN |
                                    ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT);
             hold = dpad ? hold + 1 : 0;
-            uint32_t step = hold > 12 ? dpad : (pressed & dpad);
-            float px = hold > 12 ? 5.0f : 2.0f;
+            uint32_t step = hold > 10 ? dpad : (pressed & dpad);
+            float px = hold > 10 ? 7.0f : 3.0f;
             if (step & ORBIS_PAD_BUTTON_UP) cy -= px;
             if (step & ORBIS_PAD_BUTTON_DOWN) cy += px;
             if (step & ORBIS_PAD_BUTTON_LEFT) cx -= px;
@@ -510,18 +700,40 @@ int main(void) {
             if (cy > SCREEN_H - 1) cy = SCREEN_H - 1;
 
             Config before = c;
-            if (pressed & ORBIS_PAD_BUTTON_CROSS) {
-                drag = click(&c, (int)cx, (int)cy);
-                if (inside((int)cx, (int)cy, 1380, 965, 440, 90)) {
-                    saved = config_save(&c);
-                    failed = !saved;
-                }
-            }
-            if (!(now & ORBIS_PAD_BUTTON_CROSS)) drag = 0;
-            if (drag) apply_drag(&c, drag, (int)cx, (int)cy);
-            if (memcmp(&before, &c, sizeof(c)) != 0) saved = 0;
 
-            if (pressed & ORBIS_PAD_BUTTON_CIRCLE) break;
+            if (g_hexModal) {
+                if (pressed & ORBIS_PAD_BUTTON_CROSS) {
+                    handle_hex_modal_click(&c, (int)cx, (int)cy, &saved, &failed);
+                }
+                if (pressed & ORBIS_PAD_BUTTON_CIRCLE) {
+                    g_hexModal = 0;
+                }
+            } else {
+                if ((pressed & ORBIS_PAD_BUTTON_R1) || (pressed & ORBIS_PAD_BUTTON_R2)) {
+                    tab = (tab + 1) % TAB_COUNT;
+                    drag = 0;
+                }
+                if ((pressed & ORBIS_PAD_BUTTON_L1) || (pressed & ORBIS_PAD_BUTTON_L2)) {
+                    tab = (tab + TAB_COUNT - 1) % TAB_COUNT;
+                    drag = 0;
+                }
+
+                if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
+                    sync_hex_from_cfg(&c);
+                    g_hexModal = 1;
+                    drag = 0;
+                }
+
+                if (pressed & ORBIS_PAD_BUTTON_CROSS) {
+                    drag = handle_click(&c, &tab, (int)cx, (int)cy, &saved, &failed);
+                }
+                if (!(now & ORBIS_PAD_BUTTON_CROSS)) drag = 0;
+                if (drag) apply_drag(&c, drag, (int)cx, (int)cy);
+
+                if (pressed & ORBIS_PAD_BUTTON_CIRCLE) break;
+            }
+
+            if (memcmp(&before, &c, sizeof(c)) != 0) saved = 0;
         } else {
             drag = 0;
         }
@@ -531,11 +743,16 @@ int main(void) {
         uint32_t color = g_color;
         scePthreadMutexUnlock(&g_mutex);
 
-        draw_ui(ren, pal_tex, &c, color, saved, failed);
+        draw_header_and_preview(ren, &c, color, tab, saved, failed);
+        if (tab == TAB_PALETTE) draw_tab_palette(ren, pal_tex, &c);
+        else if (tab == TAB_EFFECTS) draw_tab_effects(ren, &c);
+        else if (tab == TAB_PRESETS) draw_tab_presets(ren, &c);
+
+        if (g_hexModal) draw_hex_modal(ren);
         draw_cursor(ren, (int)cx, (int)cy, (prev & ORBIS_PAD_BUTTON_CROSS) != 0);
         SDL_RenderPresent(ren);
 
-        if (++frames % 30 == 0) lock_write(frames);
+        if (++frames % 25 == 0) lock_write(frames);
         uint32_t used = SDL_GetTicks() - start;
         if (used < 16) SDL_Delay(16 - used);
     }
